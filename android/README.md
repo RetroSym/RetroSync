@@ -6,7 +6,7 @@ The server side of RetroSync on an Android phone. Your Nokia N79, N82 and other 
 ## 1.1.0: new look
 
 - The RetroSync palette everywhere (no wallpaper colours): near-black ground,
-  grey cards, amber for the main action, the same as the Nokia app.
+  grey cards, cyan for the main action, the same as the Nokia app.
 - The status card lists every address phones can use, each with a Wi-Fi /
   Hotspot chip, then "Pair a Nokia" and "Stop serving".
 - Folders show their direction as a tinted icon; "Activity" is "Latest".

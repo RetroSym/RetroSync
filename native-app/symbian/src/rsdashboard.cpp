@@ -23,19 +23,19 @@ static TRgb KindColor(TInt aKind)
     switch (aKind)
         {
         case ERsCardOk: return Green();
-        case ERsCardWarn: return Accent();
+        case ERsCardWarn: return RsTheme::Warn();
         case ERsCardError: return Red();
         default: return Accent();
         }
     }
 
-// folder direction: two-way amber, phone to computer green, computer to phone blue
+// folder direction: two-way cyan, phone to computer green, computer to phone violet
 static TRgb ModeColor(TInt aMode)
     {
     if (aMode == RS_SENDONLY)
         return Green();
     if (aMode == RS_RECEIVEONLY)
-        return Blue();
+        return Violet();
     return Accent();
     }
 
@@ -44,7 +44,7 @@ static TRgb ModeTint(TInt aMode)
     if (aMode == RS_SENDONLY)
         return GreenTint();
     if (aMode == RS_RECEIVEONLY)
-        return BlueTint();
+        return VioletTint();
     return AccentTint();
     }
 
@@ -373,7 +373,7 @@ static TRgb StateColor(TInt aState)
     switch (aState)
         {
         case ERsResOk: return Green();
-        case ERsResWarn: return Accent();
+        case ERsResWarn: return RsTheme::Warn();
         case ERsResFail: return Red();
         case -1: return Accent();
         default: return Grey();
@@ -399,7 +399,7 @@ static const TDesC& StateWord(TInt aState)
         }
     }
 
-// main action: a filled amber pill; Stop: an outlined red pill
+// main action: a filled cyan pill; Stop: an outlined red pill
 void CRsDashboard::DrawButton(CFbsBitGc& gc, const TRect& aRect, const TDesC& aText,
                               TBool aSel, TBool aStop)
     {

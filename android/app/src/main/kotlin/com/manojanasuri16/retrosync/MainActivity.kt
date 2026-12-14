@@ -224,7 +224,7 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
                     val dot = when {
                         st.error != null -> Rs.Red
                         st.serving -> Rs.Green
-                        st.pausedReason != null || active -> Rs.Amber
+                        st.pausedReason != null || active -> Rs.Warn
                         else -> Rs.Muted
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {

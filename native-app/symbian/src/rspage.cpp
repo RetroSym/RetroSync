@@ -23,7 +23,7 @@ static TRgb Colour(TInt aC)
     switch (aC)
         {
         case 1: return RsTheme::Green();
-        case 2: return RsTheme::Accent();
+        case 2: return RsTheme::Warn();
         case 3: return RsTheme::Red();
         default: return Accent();
         }

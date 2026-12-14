@@ -57,27 +57,28 @@ object Rs {
     val Border = Color(0xFF3A3F46)
     val Ink = Color(0xFFF2F2EE)
     val Muted = Color(0xFFA3A8AE)
-    val Amber = Color(0xFFFFB547)
-    val OnAmber = Color(0xFF1A1206)
-    val AmberTint = Color(0xFF2A2418)
+    val Accent = Color(0xFF22C3EE)
+    val OnAccent = Color(0xFF00161D)
+    val AccentTint = Color(0xFF12262D)
     val Green = Color(0xFF5BD38A)
     val GreenTint = Color(0xFF1E2A20)
-    val Blue = Color(0xFF7CC4FF)
-    val BlueTint = Color(0xFF172430)
+    val Violet = Color(0xFFB39DFF)
+    val VioletTint = Color(0xFF221D33)
+    val Warn = Color(0xFFF0A23A)
     val Red = Color(0xFFFF8A7A)
     val RedTint = Color(0xFF3A2220)
 }
 
 private val DarkScheme = darkColorScheme(
-    primary = Rs.Amber, onPrimary = Rs.OnAmber, primaryContainer = Rs.AmberTint, onPrimaryContainer = Rs.Amber,
+    primary = Rs.Accent, onPrimary = Rs.OnAccent, primaryContainer = Rs.AccentTint, onPrimaryContainer = Rs.Accent,
     secondary = Rs.Muted, secondaryContainer = Rs.Raised, onSecondaryContainer = Rs.Ink,
     tertiary = Rs.Green, background = Rs.Bg, onBackground = Rs.Ink, surface = Rs.Bg, onSurface = Rs.Ink,
     surfaceVariant = Rs.Raised, onSurfaceVariant = Rs.Muted, surfaceContainer = Rs.Card,
     surfaceContainerLow = Rs.Card, surfaceContainerHigh = Rs.Raised, surfaceContainerHighest = Rs.Raised,
     outline = Rs.Border, outlineVariant = Rs.Border,
-    error = Rs.Red, onError = Rs.OnAmber, errorContainer = Rs.RedTint, onErrorContainer = Rs.Red)
+    error = Rs.Red, onError = Rs.OnAccent, errorContainer = Rs.RedTint, onErrorContainer = Rs.Red)
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF8A5300), onPrimary = Color.White, primaryContainer = Color(0xFFFFE2BC), onPrimaryContainer = Color(0xFF2C1700),
+    primary = Color(0xFF00677F), onPrimary = Color.White, primaryContainer = Color(0xFFB8EAFF), onPrimaryContainer = Color(0xFF001F28),
     secondaryContainer = Color(0xFFE9E6E1), onSecondaryContainer = Color(0xFF1D1B18),
     background = Color(0xFFF7F5F2), surface = Color(0xFFF7F5F2), surfaceContainer = Color.White,
     surfaceContainerHigh = Color(0xFFEFECE8), onSurfaceVariant = Color(0xFF5E5A55), outline = Color(0xFFD0CBC4))
@@ -137,13 +138,13 @@ fun Dot(color: Color, modifier: Modifier = Modifier) {
     Box(modifier.size(8.dp).background(color, androidx.compose.foundation.shape.CircleShape))
 }
 
-/** A folder's direction, as on the Nokia: ⇅ two-way (amber), ↑ phones upload (green), ↓ phones download (blue). */
+/** A folder's direction, as on the Nokia: ⇅ two-way (cyan), ↑ phones upload (green), ↓ phones download (violet). */
 @Composable
 fun ModeIcon(mode: String, modifier: Modifier = Modifier) {
     val (glyph, fg, bg) = when (mode) {
         "sendonly" -> Triple("\u2191", Rs.Green, Rs.GreenTint)
-        "receiveonly" -> Triple("\u2193", Rs.Blue, Rs.BlueTint)
-        else -> Triple("\u21C5", Rs.Amber, Rs.AmberTint)
+        "receiveonly" -> Triple("\u2193", Rs.Violet, Rs.VioletTint)
+        else -> Triple("\u21C5", Rs.Accent, Rs.AccentTint)
     }
     Box(modifier.size(40.dp).background(bg, RoundedCornerShape(12.dp)), contentAlignment = androidx.compose.ui.Alignment.Center) {
         androidx.compose.material3.Text(glyph, color = fg, style = MaterialTheme.typography.titleLarge)
