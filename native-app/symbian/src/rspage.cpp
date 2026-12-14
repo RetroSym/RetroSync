@@ -3,26 +3,28 @@
 
 #include <aknutils.h>
 #include <avkon.hrh>
+#include "rstheme.h"
 
 static const TInt KRows = 24;
 static const TInt KMargin = 6;
 static const TInt KPad = 8;
 
-static TRgb Bg()     { return TRgb(0x00, 0x00, 0x00); }
-static TRgb Card()   { return TRgb(0x0D, 0x14, 0x18); }
-static TRgb Ink()    { return TRgb(0xEA, 0xF6, 0xFB); }
-static TRgb Muted()  { return TRgb(0x85, 0xA0, 0xAD); }
-static TRgb Accent() { return TRgb(0x22, 0xC3, 0xEE); }
-static TRgb Sel()    { return TRgb(0x14, 0x2A, 0x33); }
-static TRgb Off()    { return TRgb(0x24, 0x32, 0x38); }
-static TRgb OnAcc()  { return TRgb(0x00, 0x16, 0x1D); }
+// colours from rstheme.h (1.1)
+static TRgb Bg()     { return RsTheme::Bg(); }
+static TRgb Card()   { return RsTheme::Card(); }
+static TRgb Ink()    { return RsTheme::Ink(); }
+static TRgb Muted()  { return RsTheme::Muted(); }
+static TRgb Accent() { return RsTheme::Accent(); }
+static TRgb Sel()    { return RsTheme::Selected(); }
+static TRgb Off()    { return RsTheme::Raised(); }
+static TRgb OnAcc()  { return RsTheme::OnAccent(); }
 static TRgb Colour(TInt aC)
     {
     switch (aC)
         {
-        case 1: return TRgb(0x34, 0xC7, 0x59);
-        case 2: return TRgb(0xE0, 0x9A, 0x20);
-        case 3: return TRgb(0xFF, 0x6F, 0x61);
+        case 1: return RsTheme::Green();
+        case 2: return RsTheme::Accent();
+        case 3: return RsTheme::Red();
         default: return Accent();
         }
     }
@@ -266,7 +268,7 @@ void CRsPage::Draw(const TRect& aRect) const
         if (r.iKind == ERsRowStatus)
             {
             gc.SetBrushColor(Card());
-            gc.DrawRoundRect(box, TSize(6, 6));
+            gc.DrawRoundRect(box, TSize(RsTheme::KTileCorner, RsTheme::KTileCorner));
             gc.SetBrushColor(Colour(r.iNum));
             gc.DrawRect(TRect(box.iTl.iX + 3, box.iTl.iY + KPad, box.iTl.iX + 7,
                               box.iBr.iY - KPad));
@@ -290,7 +292,7 @@ void CRsPage::Draw(const TRect& aRect) const
                 gc.SetPenColor(Ink());
                 gc.SetPenSize(TSize(2, 2));
                 gc.SetBrushColor(on ? Accent() : Card());
-                gc.DrawRoundRect(c, TSize(6, 6));
+                gc.DrawRoundRect(c, TSize(RsTheme::KTileCorner, RsTheme::KTileCorner));
                 gc.SetPenSize(TSize(1, 1));
                 gc.SetPenStyle(CGraphicsContext::ENullPen);
                 TBuf<24> t(r.iSeg[k]);
@@ -307,7 +309,7 @@ void CRsPage::Draw(const TRect& aRect) const
         gc.SetPenColor(Accent());
         gc.SetPenSize(TSize(2, 2));
         gc.SetBrushColor(sel ? Sel() : Card());
-        gc.DrawRoundRect(box, TSize(6, 6));
+        gc.DrawRoundRect(box, TSize(RsTheme::KTileCorner, RsTheme::KTileCorner));
         gc.SetPenSize(TSize(1, 1));
         gc.SetPenStyle(CGraphicsContext::ENullPen);
         TInt x = box.iTl.iX + KPad;
@@ -318,7 +320,7 @@ void CRsPage::Draw(const TRect& aRect) const
             TInt sw = 36, sh = 18;
             TRect t(right - sw, box.Center().iY - sh / 2, right, box.Center().iY + sh / 2);
             gc.SetBrushColor(r.iNum ? Accent() : Off());
-            gc.DrawRoundRect(t, TSize(9, 9));
+            gc.DrawRoundRect(t, TSize(sh, sh));
             gc.SetBrushColor(TRgb(0xFF, 0xFF, 0xFF));
             TInt kx = r.iNum ? t.iBr.iX - sh + 2 : t.iTl.iX + 2;
             gc.DrawEllipse(TRect(kx, t.iTl.iY + 2, kx + sh - 4, t.iBr.iY - 2));
@@ -360,17 +362,17 @@ void CRsPage::Draw(const TRect& aRect) const
             TBool sel = iFocus == iCount + b;
             gc.SetPenStyle(CGraphicsContext::ESolidPen);
             gc.SetPenSize(TSize(sel ? 3 : 2, sel ? 3 : 2));
-            gc.SetPenColor(sel ? TRgb(0xFF, 0xFF, 0xFF) : (primary ? Accent() : TRgb(0xFF, 0x6F, 0x61)));
+            gc.SetPenColor(sel ? TRgb(0xFF, 0xFF, 0xFF) : (primary ? Accent() : RsTheme::Red()));
             gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
             gc.SetBrushColor(primary ? Accent() : Card());
-            gc.DrawRoundRect(r, TSize(8, 8));
+            gc.DrawRoundRect(r, TSize(RsTheme::KTileCorner, RsTheme::KTileCorner));
             gc.SetPenSize(TSize(1, 1));
             TBuf<24> t(iBtnText[b]);
             AknTextUtils::ClipToFit(t, *iBold, r.Width() - 2 * KPad);
             TInt tw = iBold->TextWidthInPixels(t);
             Text(gc, iBold, t, r.iTl.iX + (r.Width() - tw) / 2,
                  r.iTl.iY + (bh - iBold->HeightInPixels()) / 2 + iBold->AscentInPixels(), 0,
-                 primary ? OnAcc() : TRgb(0xFF, 0x6F, 0x61));
+                 primary ? OnAcc() : RsTheme::Red());
             }
         }
     }

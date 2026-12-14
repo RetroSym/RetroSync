@@ -1,5 +1,5 @@
-// RetroSync native: the main screen. One status card (the primary action:
-// OK syncs everything) and a row per folder (OK syncs that folder). Drawn
+// RetroSync native: the main screen. The computer card, "Sync all now" and
+// one row per folder (OK syncs that folder). Drawn
 // by hand into an off-screen bitmap and copied to the window, so a key press
 // costs one small repaint and nothing flickers.
 #ifndef RSDASHBOARD_H
@@ -36,6 +36,8 @@ public:
     // aProgress: 0..1000, -1 = no bar, -2 = busy without a known size
     void SetCard(TInt aKind, const TDesC& aTitle, const TDesC& aLine2, const TDesC& aLine3,
                  TInt aProgress);
+    // idle card only: the line with the dot above the computer's name (1.1)
+    void SetStatus(const TDesC& aStatus);
     void SetRowsL(const CArrayFix<TRsRow>& aRows);
     TInt Focus() const { return iFocus; }
     void SetFocusIndex(TInt aFocus);
@@ -43,7 +45,7 @@ public:
     void SetRing(TInt aDone, TInt aTotal, TInt aPerMille);
     // first-run wizard: step 1..3 (0 = off) with the label of its one big button
     void SetWizard(TInt aStep, const TDesC& aButton);
-    // focus order: 0 card, 1..n folder tiles, n+1 "Add folder", n+2 bottom button
+    // focus indices: 0 card, 1..n folder rows, n+1 "Add folder", n+2 Sync all now / Stop
     TInt AddIndex() const { return iRows->Count() + 1; }
     TInt BarIndex() const { return iRows->Count() + 2; }
     void Tick();               // animates the busy bar while sizes are unknown
@@ -61,7 +63,10 @@ private:
     void Move(TInt aDx, TInt aDy);
     void DrawRing(CFbsBitGc& gc, TInt& aY);
     void DrawWizard(CFbsBitGc& gc, TInt& aY);
-    void DrawTile(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel);
+    void DrawRow(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel);
+    void DrawBar(CFbsBitGc& gc, const TRect& aBar, TRgb aColor);
+    TInt OrderAt(TInt aPos) const;
+    TInt OrderPos(TInt aFocus) const;
     void DrawButton(CFbsBitGc& gc, const TRect& aRect, const TDesC& aText, TBool aSel,
                     TBool aStop);
     void Hit(const TRect& aRect, TInt aFocus);
@@ -69,7 +74,7 @@ private:
     void Render();
     void MakeBufferL();
     void DrawCard(CFbsBitGc& gc, TInt& aBottom);
-    void DrawIcon(CFbsBitGc& gc, const TPoint& aAt, TInt aMode, TInt aState);
+    void DrawIcon(CFbsBitGc& gc, const TPoint& aAt, TInt aMode);
     void Text(CFbsBitGc& gc, const CFont* aFont, const TDesC& aText, TInt aX, TInt aBaseline,
               TInt aMaxWidth, TRgb aColor);
     TInt RowHeight() const;
@@ -96,6 +101,7 @@ private:
     TBool iDragged;
     TInt iVisibleRows;
     TInt iKind;
+    TBuf<60> iStatus;
     TBuf<80> iTitle;
     TBuf<120> iLine2;
     TBuf<120> iLine3;

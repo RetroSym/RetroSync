@@ -265,7 +265,7 @@ TInt CRsAppUi::CurrentFolder() const
 
 void CRsAppUi::IdleCard()
     {
-    TBuf<120> a, b, c;
+    TBuf<120> b;
     if (iCfg->server.Empty() || iCfg->key.Empty())
         {
         iDash->SetCard(ERsCardIdle, _L("Pair with your computer"),
@@ -282,28 +282,47 @@ void CRsAppUi::IdleCard()
         iDash->SetWizard(2, _L("Choose folders"));
         return;
         }
-    if (iLastTitle.Length())
-        {
-        iDash->SetCard(iLastKind, iLastTitle, iLastLine, KNullDesC, -1);
-        return;
-        }
+    // the computer card: status with its dot, the computer's name, its address
+    TBuf<40> name;
+    if (!iCfg->serverName.Empty())
+        ToU(iCfg->serverName, name);
+    else
+        name.Copy(_L("Your computer"));
     TBuf<100> srv;
     ToU(iCfg->server, srv);
-    b.Copy(_L("Computer: "));
-    if (!iCfg->serverName.Empty())
+    b.Copy(srv.Left(b.MaxLength() - 8));
+    if (iCfg->port != RS_DEFAULT_PORT)
         {
-        TBuf<32> sn;
-        ToU(iCfg->serverName, sn);
-        b.Append(sn);
-        b.Append(_L(" "));
+        b.Append(':');
+        b.AppendNum(iCfg->port);
         }
-    b.Append(srv.Left(b.MaxLength() - b.Length()));
-    iDash->SetCard(ERsCardIdle, _L("Ready to sync"), b, KNullDesC, -1);
     if (iLast.Count() == 0)
         {
         iDash->SetCard(ERsCardIdle, _L("Ready for the first sync"), b, KNullDesC, -1);
         iDash->SetWizard(3, _L("Start first sync"));
+        return;
         }
+    if (iLastTitle.Length())
+        {
+        iDash->SetCard(iLastKind, name, b, iLastLine, -1);
+        iDash->SetStatus(iLastTitle);
+        return;
+        }
+    iDash->SetCard(ERsCardIdle, name, b, KNullDesC, -1);
+    iDash->SetStatus(_L("Ready"));
+    }
+
+// the short name a folder row shows for its direction
+static const TDesC& ModeShort(TInt aMode)
+    {
+    _LIT(KTwo, "Two-way");
+    _LIT(KBackup, "Backup");
+    _LIT(KToPhone, "To phone");
+    if (aMode == RS_SENDONLY)
+        return KBackup;
+    if (aMode == RS_RECEIVEONLY)
+        return KToPhone;
+    return KTwo;
     }
 
 void CRsAppUi::RefreshL()
@@ -332,27 +351,39 @@ void CRsAppUi::RefreshL()
                 }
             }
         TRsLast* l = Last(f.name);
+        // "Two-way · 12 sent · 14.12 14:02"
         if (pos >= 0 && pos == sh->iCurrent)
             {
             row.iState = -1;
-            sub = "Syncing now";
+            sub = "now";
             }
         else if (pos >= 0 && pos > sh->iCurrent)
             {
-            sub = "Waiting";
+            sub = "waiting its turn";
             if (l)
                 row.iState = l->state;
             }
         else if (l)
             {
             row.iState = l->state;
-            sub.Add(l->when).Add("  ").Add(l->text);
+            sub.Add(l->text);
             }
         else
             {
-            sub.Add(rs_mode_label(f.mode)).Add("  ").Add(f.local);
+            sub.Add(f.local);
             }
-        ToU(sub, row.iSub);
+        TBuf<100> tail;
+        ToU(sub, tail);
+        row.iSub.Copy(ModeShort(f.mode));
+        row.iSub.Append(_L(" \x00B7 "));
+        row.iSub.Append(tail.Left(row.iSub.MaxLength() - row.iSub.Length()));
+        if (l && pos < 0 && row.iSub.Length() + 20 < row.iSub.MaxLength())
+            {
+            TBuf<16> w;
+            ToU(l->when, w);
+            row.iSub.Append(_L(" \x00B7 "));
+            row.iSub.Append(w);
+            }
         rows->AppendL(row);
         }
     iDash->SetRowsL(*rows);
