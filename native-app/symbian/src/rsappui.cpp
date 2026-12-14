@@ -55,9 +55,16 @@ static TBool SameLocal(const RsStr& aA, const RsStr& aB)
 // --------------------------------------------------------------------------
 // construction
 
+// CAknAppUiBase::EAknTouchCompatibleFlag (S60 5.0+), missing from the 3.x
+// SDK headers. Without it Symbian Belle (Nokia 808) runs the app in a
+// compatibility window drawn at a lower resolution and scaled up, so every
+// edge and letter comes out blocky. With it the app draws at the screen's
+// own 360x640. Older phones (N79/N82) ignore the bit.
+const TInt KRsTouchCompatibleFlag = 0x00800000;
+
 void CRsAppUi::ConstructL()
     {
-    BaseConstructL(EAknEnableSkin);
+    BaseConstructL(EAknEnableSkin | KRsTouchCompatibleFlag);
     iListFolder = -1;
     iPolledCurrent = -2;
     iLastKind = ERsCardIdle;

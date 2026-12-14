@@ -19,17 +19,24 @@ arc direction (it is drawn with `DrawPie`, whose direction was worked out
 from the documentation) has not been seen on a real screen and may run the
 wrong way. The Python app (`../pys60/`) has no 808 work.
 
-**1.1.0 new look, Tiles (not tried on a phone yet):** the 1.0 colours
-(`symbian/inc/rstheme.h`): black ground, blue-grey cards, cyan for the main
-action, amber only for warnings, green / red for results. The main screen
-shows the computer card (a strip on the left in the status colour, the
-computer's name, "Ready · its address"), a cyan "Sync all now" button with
-square-ish corners and the folders as tiles, two to a row: the direction
-drawn in its colour (cyan two-way, green backup, violet to phone), the name,
-"Two-way / Backup / To phone" and "Done 12 sent · 14:02". "Add folder" is
-the last tile. While a sync runs, a cyan ring shows the whole run and Stop
-sits at the bottom. The arrow keys move through the grid; up from the top
-row reaches Sync all now, then the card.
+**1.1.0 new look, clean list (not tried on a phone yet):** the 1.0 colours
+(`symbian/inc/rstheme.h`): black ground, cyan for the main action, amber only
+for warnings, green / red for results. The main screen is one list, edge to
+edge, with hairlines between rows: a header with the computer's name and
+"Ready · its address" after a dot in the status colour, a cyan "Sync all now"
+row, then "FOLDERS" and one row per folder: the direction icon in its colour
+(cyan two-way, green backup, violet to phone), the name, "Two-way · 12 sent ·
+14:02" under it and the state word (Done, Check, Failed) at the right. "Add
+folder" is the last row. The selected row is lit with a cyan bar on its left.
+While a sync runs, the header shows "Folder 2 of 3 · 45%", the file and its
+bar, and Stop sits at the bottom. Up / Down move through the list.
+
+**Smooth edges on the 808:** the app now passes the touch-compatible flag
+(`0x00800000`, see `symbian-dev-kit/docs/BELLE-FULLSCREEN.md`), so Belle gives
+it the real 360x640 screen instead of scaling a smaller one up. Round corners,
+dots, bars, switches and icons are drawn by `symbian/src/rsdraw.cpp`, which
+mixes the edge pixels with the colour under them, instead of DrawRoundRect /
+DrawEllipse / thick DrawLine, which have stair-stepped edges.
 
 **1.1.0 any network (not tried on a phone yet):**
 - When the saved address does not answer (the Android phone got a new
@@ -120,24 +127,25 @@ build.sh       builds both SDKs, the icon and the signed SIS
 
 ## The app
 
-- **Main screen** (1.0.7; drawn by hand into an off-screen bitmap, so a key
-  press or tap is one quick repaint): a status card at the top, then the
-  folders as two-column tiles, then "+ Add folder", with a Sync all now / Stop
-  button along the bottom.
+- **Main screen** (drawn by hand into an off-screen bitmap, so a key press or
+  tap is one quick repaint; 1.1 clean list, see above): a header with the
+  computer and its status, "Sync all now", then one row per folder and "Add
+  folder"; while syncing, Stop at the bottom.
   - The card shows the state. While syncing it becomes a progress ring ("folder
     N of M", or percent for one folder) with the folder, the file being sent or
     received, bytes done of total, speed and time left. Afterwards it shows the
     result (green up to date / synced, amber some files failed or stopped, red
     failed).
-  - Each folder tile shows the direction (blue two-way, teal phone to
-    computer, violet computer to phone), a state stripe and the last sync time
-    and result. **OK on a tile opens that folder's page** (direction, fields,
-    Sync this folder, Remove).
-  - **OK on the card** (or on the bottom button) syncs all folders. While the
+  - Each folder row shows the direction (cyan two-way, green phone to
+    computer, violet computer to phone), the last sync time and result, and
+    the state word. **OK on a folder row opens that folder's page** (direction,
+    fields, Sync this folder, Remove).
+  - **OK on the header** (or on Sync all now) syncs all folders. While the
     app is not paired, OK on the card starts Scan QR to pair; with no folders
     yet it offers Add common folders.
-  - Keys: the arrow keys move the highlight between the card, the tiles, "+ Add
-    folder" and the bottom button; OK acts on the highlighted one. Softkeys:
+  - Keys: Up / Down move the highlight through the header, Sync all now, the
+    folders and "Add folder" (Stop while syncing); OK acts on the highlighted
+    one. Softkeys:
     Options / Exit; while syncing Options / **Stop**.
   - Touch: see the 1.0.7 notes above.
 - **Options**: Scan QR to pair, Sync all now, Sync this folder, Stop

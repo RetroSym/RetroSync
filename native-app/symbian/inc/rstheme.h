@@ -1,7 +1,9 @@
-// RetroSync native 1.1 (Tiles): one palette for every hand-drawn screen
-// (dashboard, pages, cards), the 1.0 colours. Flat fills only: black ground,
-// blue-grey cards, cyan (the 1.0 accent) for the one main action on a screen, green / red
-// for results only. Corner sizes are DrawRoundRect ellipse sizes (2 x radius).
+// RetroSync native 1.1 (Clean list): one palette for every hand-drawn screen
+// (dashboard, pages, cards), the 1.0 colours. Black ground, edge-to-edge rows
+// split by hairlines, the selected row lit with a cyan bar on its left, cyan
+// (the 1.0 accent) for the one main action on a screen, green / red for
+// results only. Round shapes go through rsdraw.h, so their edges are smooth;
+// radii here are in pixels.
 #ifndef RSTHEME_H
 #define RSTHEME_H
 
@@ -18,7 +20,8 @@ namespace RsTheme
     inline TRgb Accent()    { return TRgb(0x22, 0xC3, 0xEE); }   // cyan, as in 1.0
     inline TRgb OnAccent()  { return TRgb(0x00, 0x16, 0x1D); }
     inline TRgb AccentTint(){ return TRgb(0x12, 0x26, 0x2D); }
-    inline TRgb Selected()  { return TRgb(0x14, 0x2A, 0x33); }   // focused card
+    inline TRgb Selected()  { return TRgb(0x0E, 0x21, 0x29); }   // the selected row
+    inline TRgb Hairline()  { return TRgb(0x1C, 0x23, 0x27); }   // between rows
     inline TRgb Green()     { return TRgb(0x5B, 0xD3, 0x8A); }
     inline TRgb GreenTint() { return TRgb(0x1E, 0x2A, 0x20); }
     inline TRgb Violet()    { return TRgb(0xB3, 0x9D, 0xFF); }
@@ -28,10 +31,9 @@ namespace RsTheme
     inline TRgb RedTint()   { return TRgb(0x3A, 0x22, 0x20); }
     inline TRgb Grey()      { return TRgb(0x8A, 0x8F, 0x96); }
     inline TRgb White()     { return TRgb(0xFF, 0xFF, 0xFF); }
-    const TInt KCardCorner = 16;      // cards: 8 px radius
-    const TInt KTileCorner = 16;      // folder tiles, page rows
-    const TInt KButtonCorner = 16;    // buttons: square-ish, not pills
-    const TInt KIconCorner = 8;
+    const TInt KCardRadius = 12;      // the card dialog
+    const TInt KButtonRadius = 8;     // buttons
+    const TInt KBarWidth = 4;         // the cyan bar on the selected row
     }
 
 #endif

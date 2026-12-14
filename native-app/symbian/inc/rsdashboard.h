@@ -1,7 +1,8 @@
-// RetroSync native: the main screen. The computer card, "Sync all now" and
-// one tile per folder, two to a row (OK syncs that folder). Drawn
-// by hand into an off-screen bitmap and copied to the window, so a key press
-// costs one small repaint and nothing flickers.
+// RetroSync native: the main screen, a clean list (1.1). A header with the
+// computer and its status, "Sync all now", then one edge-to-edge row per
+// folder and "Add folder" (OK opens the folder). Drawn by hand into an
+// off-screen bitmap and copied to the window, so a key press costs one small
+// repaint and nothing flickers; round shapes and icons go through rsdraw.h.
 #ifndef RSDASHBOARD_H
 #define RSDASHBOARD_H
 
@@ -60,24 +61,26 @@ private:
     void SizeChanged();
     void HandlePointerEventL(const TPointerEvent& aEvent);   // touch phones only
     TInt HitTest(const TPoint& aAt) const;     // focus index, -1 = nothing
-    void Move(TInt aDx, TInt aDy);
-    void DrawRing(CFbsBitGc& gc, TInt& aY);
+    void Move(TInt aDir);                      // up / down in screen order
+    TInt OrderPos(TInt aFocus) const;
+    TInt OrderAt(TInt aPos) const;
+    void Metrics();
+    TInt ItemHeight() const;   // one folder row
+    void KeepVisible();
+    void DrawHeader(CFbsBitGc& gc, TInt& aY);
     void DrawWizard(CFbsBitGc& gc, TInt& aY);
-    void DrawTile(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel);
-    void DrawAddTile(CFbsBitGc& gc, const TRect& aRect, TBool aSel);
-    void DrawBar(CFbsBitGc& gc, const TRect& aBar, TRgb aColor);
-    void DrawButton(CFbsBitGc& gc, const TRect& aRect, const TDesC& aText, TBool aSel,
-                    TBool aStop);
+    void DrawRow(CFbsBitGc& gc, const TRect& aRect, TInt aGlyph, TRgb aGlyphColor,
+                 const TDesC& aName, TRgb aNameColor, const TDesC& aSub, TRgb aSubColor,
+                 const TDesC& aWord, TRgb aWordColor, TBool aSel);
+    void DrawFolder(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel);
+    void DrawBar(CFbsBitGc& gc, const TRect& aBar, TRgb aColor, TRgb aUnder, TInt aProgress);
+    void DrawHairline(CFbsBitGc& gc, TInt aY);
     void Hit(const TRect& aRect, TInt aFocus);
     void Draw(const TRect& aRect) const;
     void Render();
     void MakeBufferL();
-    void DrawCard(CFbsBitGc& gc, TInt& aBottom);
-    void DrawIcon(CFbsBitGc& gc, const TPoint& aAt, TInt aMode);
     void Text(CFbsBitGc& gc, const CFont* aFont, const TDesC& aText, TInt aX, TInt aBaseline,
               TInt aMaxWidth, TRgb aColor);
-    TInt RowHeight() const;    // one tile
-    void KeepVisible();
 
     MRsDashObserver& iObserver;
     CFbsBitmap* iBmp;
@@ -85,20 +88,19 @@ private:
     CFbsBitGc* iGc;
     CArrayFixFlat<TRsRow>* iRows;
     TInt iFocus;
-    TInt iTop;                 // first visible row of tiles
-    TInt iRowsTop;             // y of the first row, from the last render
-    TInt iCardBottom;
+    TInt iTop;                 // first visible list item (folders, then Add folder)
     TInt iRingDone, iRingTotal, iRingMille;
     TInt iWizard;
     TBuf<40> iWizBtn;
     TRect iHitR[40];
     TInt iHitF[40];
     TInt iHitN;
-    TInt iGridTop, iGridBottom;
+    TInt iListTop, iListBottom;
     TInt iPenHit;              // what the pen went down on
     TInt iPenY;                // where, moved along while dragging
     TBool iDragged;
     TInt iVisibleRows;
+    TInt iSide, iIcon, iVPad, iTextX;   // from the screen width (Metrics)
     TInt iKind;
     TBuf<60> iStatus;
     TBuf<80> iTitle;

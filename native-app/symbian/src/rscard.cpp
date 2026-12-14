@@ -1,6 +1,7 @@
 // RetroSync native: card dialog with verb buttons, see rscard.h.
 #include "rscard.h"
 #include "rstheme.h"
+#include "rsdraw.h"
 
 #include <aknutils.h>
 #include <avkon.hrh>
@@ -96,11 +97,10 @@ void CRsCardDialog::Draw(const TRect& aRect) const
     TRect card, yes, no;
     TInt ty;
     Layout(card, yes, no, ty);
-    gc.SetBrushColor(RsTheme::Card());
-    gc.SetPenStyle(CGraphicsContext::ESolidPen);
-    gc.SetPenColor(RsTheme::Border());
-    gc.DrawRoundRect(card, TSize(RsTheme::KCardCorner, RsTheme::KCardCorner));
+    RsDraw::FrameRound(gc, card, RsTheme::KCardRadius, 1, RsTheme::Border(), RsTheme::Card(),
+                       RsTheme::Bg());
     gc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    gc.SetPenStyle(CGraphicsContext::ESolidPen);
     gc.SetPenColor(RsTheme::Ink());
     gc.UseFont(iBig);
     TBuf<80> t(iTitle->Left(80));
@@ -120,16 +120,20 @@ void CRsCardDialog::Draw(const TRect& aRect) const
         {
         TRect r = b == 0 ? yes : no;
         TBool sel = iFocus == b;
-        gc.SetPenStyle(CGraphicsContext::ESolidPen);
-        gc.SetPenSize(TSize(sel ? 3 : 1, sel ? 3 : 1));
-        gc.SetPenColor(sel ? TRgb(0xFF, 0xFF, 0xFF) : RsTheme::Border());
-        gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-        gc.SetBrushColor(b == 0 ? Accent() : RsTheme::Card());
-        gc.DrawRoundRect(r, TSize(RsTheme::KButtonCorner, RsTheme::KButtonCorner));
-        gc.SetPenSize(TSize(1, 1));
+        // Yes filled cyan, No outlined; the focused one outlined in white
+        TRgb fill = b == 0 ? Accent() : RsTheme::Card();
+        if (sel)
+            RsDraw::FrameRound(gc, r, RsTheme::KButtonRadius, 2, RsTheme::White(), fill,
+                               RsTheme::Card());
+        else if (b == 0)
+            RsDraw::FillRound(gc, r, RsTheme::KButtonRadius, fill, RsTheme::Card());
+        else
+            RsDraw::FrameRound(gc, r, RsTheme::KButtonRadius, 1, RsTheme::Border(), fill,
+                               RsTheme::Card());
         TBuf<40> v(b == 0 ? iYes->Left(40) : iNo->Left(40));
         AknTextUtils::ClipToFit(v, *iBold, r.Width() - 2 * KPad);
         gc.UseFont(iBold);
+        gc.SetPenStyle(CGraphicsContext::ESolidPen);
         gc.SetPenColor(b == 0 ? RsTheme::OnAccent() : RsTheme::Ink());
         gc.SetBrushStyle(CGraphicsContext::ENullBrush);
         TInt tw = iBold->TextWidthInPixels(v);
