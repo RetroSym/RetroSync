@@ -1,7 +1,6 @@
 package com.manojanasuri16.retrosync
 
 import android.content.Context
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -12,13 +11,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,11 +49,38 @@ fun reducedMotion(): Boolean {
     return remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
 
-private val Teal = Color(0xFF0B6E6E)
-private val LightScheme = lightColorScheme(primary = Teal, onPrimary = Color.White, primaryContainer = Color(0xFFBDEEEA),
-    surface = Color(0xFFF6FAF9), background = Color(0xFFF6FAF9))
-private val DarkScheme = darkColorScheme(primary = Color(0xFF7FD6D0), onPrimary = Color(0xFF003735), primaryContainer = Color(0xFF00504D),
-    surface = Color(0xFF0E1414), background = Color(0xFF0E1414))
+/** RetroSync 1.1 palette, the same as the Nokia app (native-app/symbian/inc/rstheme.h). */
+object Rs {
+    val Bg = Color(0xFF101214)
+    val Card = Color(0xFF1A1D21)
+    val Raised = Color(0xFF23272C)
+    val Border = Color(0xFF3A3F46)
+    val Ink = Color(0xFFF2F2EE)
+    val Muted = Color(0xFFA3A8AE)
+    val Amber = Color(0xFFFFB547)
+    val OnAmber = Color(0xFF1A1206)
+    val AmberTint = Color(0xFF2A2418)
+    val Green = Color(0xFF5BD38A)
+    val GreenTint = Color(0xFF1E2A20)
+    val Blue = Color(0xFF7CC4FF)
+    val BlueTint = Color(0xFF172430)
+    val Red = Color(0xFFFF8A7A)
+    val RedTint = Color(0xFF3A2220)
+}
+
+private val DarkScheme = darkColorScheme(
+    primary = Rs.Amber, onPrimary = Rs.OnAmber, primaryContainer = Rs.AmberTint, onPrimaryContainer = Rs.Amber,
+    secondary = Rs.Muted, secondaryContainer = Rs.Raised, onSecondaryContainer = Rs.Ink,
+    tertiary = Rs.Green, background = Rs.Bg, onBackground = Rs.Ink, surface = Rs.Bg, onSurface = Rs.Ink,
+    surfaceVariant = Rs.Raised, onSurfaceVariant = Rs.Muted, surfaceContainer = Rs.Card,
+    surfaceContainerLow = Rs.Card, surfaceContainerHigh = Rs.Raised, surfaceContainerHighest = Rs.Raised,
+    outline = Rs.Border, outlineVariant = Rs.Border,
+    error = Rs.Red, onError = Rs.OnAmber, errorContainer = Rs.RedTint, onErrorContainer = Rs.Red)
+private val LightScheme = lightColorScheme(
+    primary = Color(0xFF8A5300), onPrimary = Color.White, primaryContainer = Color(0xFFFFE2BC), onPrimaryContainer = Color(0xFF2C1700),
+    secondaryContainer = Color(0xFFE9E6E1), onSecondaryContainer = Color(0xFF1D1B18),
+    background = Color(0xFFF7F5F2), surface = Color(0xFFF7F5F2), surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFEFECE8), onSurfaceVariant = Color(0xFF5E5A55), outline = Color(0xFFD0CBC4))
 
 // System font; tight tracking and leading on large titles, ~0 on body, weight for hierarchy.
 private val Type = Typography(
@@ -71,13 +96,8 @@ private val Type = Typography(
 
 @Composable
 fun RetroTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val ctx = LocalContext.current
-    val scheme: ColorScheme = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        dark -> DarkScheme
-        else -> LightScheme
-    }
+    // the RetroSync palette everywhere (no wallpaper colours), so both apps look alike
+    val scheme: ColorScheme = if (isSystemInDarkTheme()) DarkScheme else LightScheme
     MaterialTheme(colorScheme = scheme, typography = Type, content = content)
 }
 
@@ -102,3 +122,30 @@ fun Pill(text: String, color: Color, onColor: Color, modifier: Modifier = Modifi
 }
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+/** Small rounded label, e.g. the kind of a network address. */
+@Composable
+fun Chip(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
+    Box(modifier.background(bg, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp)) {
+        androidx.compose.material3.Text(text, color = fg, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** A coloured dot in front of a status line. */
+@Composable
+fun Dot(color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.size(8.dp).background(color, androidx.compose.foundation.shape.CircleShape))
+}
+
+/** A folder's direction, as on the Nokia: ⇅ two-way (amber), ↑ phones upload (green), ↓ phones download (blue). */
+@Composable
+fun ModeIcon(mode: String, modifier: Modifier = Modifier) {
+    val (glyph, fg, bg) = when (mode) {
+        "sendonly" -> Triple("\u2191", Rs.Green, Rs.GreenTint)
+        "receiveonly" -> Triple("\u2193", Rs.Blue, Rs.BlueTint)
+        else -> Triple("\u21C5", Rs.Amber, Rs.AmberTint)
+    }
+    Box(modifier.size(40.dp).background(bg, RoundedCornerShape(12.dp)), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.material3.Text(glyph, color = fg, style = MaterialTheme.typography.titleLarge)
+    }
+}

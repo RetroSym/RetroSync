@@ -43,7 +43,7 @@ It is the same idea as [Syncthing](https://syncthing.org): a folder on two machi
 
 The native C++ app (`native-app/`, see [native-app/README.md](native-app/README.md)) needs no Python runtime. Built for S60 3rd FP1 and FP2 (N82, N79) and, new in 1.0.7, a touch UI for the Nokia 808: progress ring while syncing, folder tiles, a 3-step first-run wizard, a folder page, a pairing page and a delete card, with tap and drag as well as keys. "Add common folders" also offers the `F:` memory-card media folders and `DCIM`. **The 808 has not been tried on hardware, and the progress ring's arc direction has not been seen on a real screen.** The Python app (`pys60/`) has no 808 work.
 
-1.1.0 (native app and Android app): works across networks. The Nokia finds the Android phone again when its address changed, on another Wi-Fi or on the Android phone's own hotspot, picks up a dropped connection in the same sync, and remembers every Wi-Fi that worked. The Android app keeps serving on its own hotspot. Not tried on a phone yet.
+1.1.0 (native app and Android app): works across networks. The Nokia finds the Android phone again when its address changed, on another Wi-Fi or on the Android phone's own hotspot, picks up a dropped connection in the same sync, and remembers every Wi-Fi that worked. The Android app keeps serving on its own hotspot. Both apps also get a new look in one shared palette: dark grey cards, amber for the main action. Not tried on a phone yet.
 
 ## What it does
 

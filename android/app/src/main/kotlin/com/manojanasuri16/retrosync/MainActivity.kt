@@ -173,7 +173,7 @@ fun App() {
 @Composable
 fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(modifier.fillMaxWidth().animateContentSize(fluid())
-        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(28.dp)).padding(20.dp)) {
+        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(20.dp)).padding(20.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) { Column { content() } }
     }
 }
@@ -221,19 +221,47 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "status") {
                 Card {
-                    Label("Status")
+                    val dot = when {
+                        st.error != null -> Rs.Red
+                        st.serving -> Rs.Green
+                        st.pausedReason != null || active -> Rs.Amber
+                        else -> Rs.Muted
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Dot(dot)
+                        Spacer(Modifier.size(8.dp))
+                        Text(if (st.serving) "Phones can sync now" else if (active) "Not reachable yet" else "Off",
+                            style = MaterialTheme.typography.labelLarge, color = dot)
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(statusText ?: "", style = MaterialTheme.typography.headlineLarge,
                         color = if (st.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.height(4.dp))
-                    Text(if (st.ip.isNotEmpty() && st.serving) (st.addrs.firstOrNull()?.let { "${st.ip}:${st.port} · ${it.kind.label}" } ?: "${st.ip}:${st.port}") else "Not reachable by phones", style = MaterialTheme.typography.bodyLarge,
-                        fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(10.dp))
+                    if (st.serving && st.addrs.isNotEmpty()) {
+                        // every address a phone can use, the one in the QR code first
+                        st.addrs.forEachIndexed { i, a ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${a.ip}:${st.port}", style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f), color = if (i == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Chip(a.kind.label, if (i == 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    if (i == 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    } else {
+                        Text(if (st.serving && st.ip.isNotEmpty()) "${st.ip}:${st.port}" else "Join a Wi-Fi or turn on this phone's hotspot",
+                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Spacer(Modifier.height(16.dp))
-                    Pill("Add device (QR)", primary, MaterialTheme.colorScheme.onPrimary, Modifier.fillMaxWidth(), onClick = onAddDevice)
-                    Spacer(Modifier.height(8.dp))
-                    Pill(if (active) "Stop serving" else "Start serving",
-                        color = if (active) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-                        onColor = if (active) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.fillMaxWidth(), onClick = onToggle)
+                    if (active) {
+                        Pill("Pair a Nokia", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.fillMaxWidth(), onClick = onAddDevice)
+                        Spacer(Modifier.height(8.dp))
+                        Pill("Stop serving", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface,
+                            Modifier.fillMaxWidth(), onClick = onToggle)
+                    } else {
+                        Pill("Start serving", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.fillMaxWidth(), onClick = onToggle)
+                        Spacer(Modifier.height(8.dp))
+                        Pill("Pair a Nokia", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, Modifier.fillMaxWidth(), onClick = onAddDevice)
+                    }
                     if (!hasAllFiles()) {
                         Spacer(Modifier.height(10.dp))
                         Text("All files access is off, so received photos cannot be saved. Open Settings to allow it.",
@@ -244,10 +272,10 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
             item(key = "devices-card") {
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Devices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Text("Phones", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                         TextButton(onClick = onDevices) { Text("All (${devs.size})") }
                     }
-                    if (devs.isEmpty()) Text("None yet. Add a device to get its own QR code, or a phone using the shared key appears here by itself.",
+                    if (devs.isEmpty()) Text("None yet. Pair a Nokia to give it its own QR code, or a phone using the shared key appears here by itself.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     devs.sortedByDescending { it.lastSeen }.take(4).forEach { d ->
                         DeviceRow(d, st, folders.count { it.device == d.boundId && d.boundId.isNotEmpty() }, Modifier.pressable { onDevice(d.id) })
@@ -271,6 +299,8 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
             items(list, key = { it.name + "\u0000" + it.device }) { f ->
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        ModeIcon(f.mode)
+                        Spacer(Modifier.size(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(f.name, style = MaterialTheme.typography.titleMedium)
                             Text(f.root, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -281,7 +311,7 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
                 }
             }
             }
-            item(key = "act-h") { Text("Activity", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
+            item(key = "act-h") { Text("Latest", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp, start = 4.dp)) }
             item(key = "last") {
                 Card { Label("Last sync"); Text(st.lastActivity, style = MaterialTheme.typography.bodyLarge) }
             }
@@ -294,7 +324,7 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
             }
         }
         Box(Modifier.align(Alignment.TopCenter)) {
-            TopBar("RetroSync", trailing = { Pill("Settings", Color.Transparent, MaterialTheme.colorScheme.primary, onClick = onSettings) })
+            TopBar("RetroSync", trailing = { Pill("Settings", MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, onClick = onSettings) })
         }
         // scroll-edge fade at the bottom instead of a hard cut
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).windowInsetsPadding(WindowInsets.navigationBars)
@@ -304,8 +334,8 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
 }
 
 fun modeLabel(m: String) = when (m) {
-    "sendonly" -> "Phones upload only"
-    "receiveonly" -> "Phones download only"
+    "sendonly" -> "Backup from phones"
+    "receiveonly" -> "To phones"
     else -> "Two-way"
 }
 
