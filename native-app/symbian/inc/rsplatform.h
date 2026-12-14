@@ -24,8 +24,14 @@ public:
     TInt Init();
     RFs& Fs() { return iFs; }
 
-    // remembered access point: 0 = ask; after a sync iIap holds the one used
-    TUint32 iIap;
+    enum { KRsMaxIaps = 6 };
+    // the access points that worked before, the last used first; a sync
+    // joins or starts one of them before it asks (see EnsureNet)
+    void SetIaps(const TUint32* aIaps, TInt aCount);
+    TUint32 iIaps[KRsMaxIaps];
+    TInt iIapCount;
+    TUint32 iIapUsed;          // the one this job used, 0 = none
+    TBool iNoPrompt;           // a timer sync: never ask for an access point
 
     char Sep();
     int Stat(const char* path, rs_i64* size, rs_i64* mtime);
@@ -42,6 +48,9 @@ public:
     unsigned Random();
     RsSocket* Connect(const char* host, int port, int timeoutSec, RsStr& err);
     RsUdp* OpenUdp();
+    int LocalNet(RsStr& addr, RsStr& mask, RsStr& gateway);
+    void ResetNet();
+    bool NetUp();
     void Log(const char* msg);
 
     // wait for aStatus at most aTimeoutMs, giving up early when the stop flag
@@ -56,6 +65,11 @@ public:
 
 private:
     TBool ToName(const char* aPath, TFileName& aOut);
+    RsSocket* ConnectOnce(const char* host, int port, int timeoutSec, RsStr& err, TInt& aWhy);
+    TBool KnownIap(TUint32 aId) const;
+    TInt ReopenConn();
+    TInt iNetFailed;           // EnsureNet gave up in this job: do not ask again
+    RsStr iNetErr;
     void OpenLog();
     RFs iFs;
     RTimer iTimer;

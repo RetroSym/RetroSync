@@ -460,7 +460,12 @@ void CRsAppUi::StartJobL(TInt aJob)
     {
     TRsShared& sh = iWorker->Shared();
     sh.iCfg = iCfg;
-    sh.iIap = (TUint32)iCfg->iap;
+    sh.iIapCount = 0;
+    for (TInt i = 0; i < iCfg->iapCount && i < RS_MAX_IAPS; i++)
+        sh.iIaps[sh.iIapCount++] = (TUint32)iCfg->iaps[i];
+    // a sync the timer started never puts up the access point list: nobody
+    // may be looking, and the phone would wait there until someone is
+    sh.iQuiet = iTimer ? 1 : 0;
     iWorker->StartL(aJob);
     iSamples = 0;
     iStopping = 0;
@@ -576,7 +581,21 @@ void CRsAppUi::Poll()
             l2.Copy(_L("Receiving "));
         else if (p.iDirection == RS_DIR_PUSH)
             l2.Copy(_L("Sending "));
-        if (p.iDirection != RS_DIR_NONE)
+        if (p.iPhase == RS_PHASE_FIND)
+            {
+            // the saved address did not answer: looking on this network
+            l2.Copy(_L("Looking for "));
+            TBuf<40> who;
+            if (!iCfg->serverName.Empty())
+                ToU(iCfg->serverName, who);
+            else
+                who.Copy(_L("the server"));
+            l2.Append(who.Left(40));
+            l2.Append(_L(" on this network..."));
+            }
+        else if (p.iPhase == RS_PHASE_RECONNECT && p.iDirection == RS_DIR_NONE)
+            l2.Copy(_L("Connection dropped, picking up where it stopped..."));
+        else if (p.iDirection != RS_DIR_NONE)
             l2.Append(p.iFile.Left(l2.MaxLength() - l2.Length()));
         else
             l2.Copy(_L("Connecting and comparing..."));
@@ -644,11 +663,22 @@ void CRsAppUi::WorkerDoneL()
     {
     iPoll->Cancel();
     TRsShared& sh = iWorker->Shared();
-    if (sh.iIapUsed && (TInt)sh.iIapUsed != iCfg->iap)
+    TBool save = EFalse;
+    if (sh.iIapUsed && iCfg->UseIap((TInt)sh.iIapUsed))
+        save = ETrue;
+    if (sh.iMoved && sh.iHost[0] && sh.iPort > 0)
         {
-        iCfg->iap = (TInt)sh.iIapUsed;
-        SaveCfg();
+        // found again at a new address (new Wi-Fi, hotspot, router gave the
+        // Android phone another address): the next sync goes straight there
+        RsStr m("server moved to ");
+        m.Add(sh.iHost).AddC(':').AddInt(sh.iPort);
+        Log(m.c());
+        iCfg->server = sh.iHost;
+        iCfg->port = sh.iPort;
+        save = ETrue;
         }
+    if (save)
+        SaveCfg();
     if (sh.iLeave != KErrNone)
         {
         RsStr m("worker stopped with error ");
@@ -1150,7 +1180,7 @@ void CRsAppUi::RefreshPageL()
         iPage->AddAction(ERsCmdScanQr, _L("Scan QR to pair"), KNullDesC);
         iPage->AddAction(ERsCmdFind, _L("Find computer on Wi-Fi"), KNullDesC);
         iPage->AddAction(ERsCmdTest, _L("Test connection"), KNullDesC);
-        iPage->AddAction(ERsCmdForgetAp, _L("Forget access point"), KNullDesC);
+        iPage->AddAction(ERsCmdForgetAp, _L("Forget saved Wi-Fi networks"), KNullDesC);
         iPage->AddSection(_L("Computer"));
         iPage->AddField(ERsSetServer, _L("Computer address (IP or name)"), l.iServer);
         TBuf<12> port;
@@ -1598,9 +1628,9 @@ void CRsAppUi::HandleCommandL(TInt aCommand)
                 ForgetHistoryL();
             break;
         case ERsCmdForgetAp:
-            iCfg->iap = 0;
+            iCfg->ForgetIaps();
             SaveCfg();
-            InfoL(_L("The next sync asks for the access point"));
+            InfoL(_L("Forgot the saved Wi-Fi networks. The next sync asks for one."));
             break;
         case ERsCmdLog:
             ShowLogL();

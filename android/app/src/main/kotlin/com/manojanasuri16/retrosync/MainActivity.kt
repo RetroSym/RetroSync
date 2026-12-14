@@ -225,7 +225,7 @@ fun Home(st: UiState, onToggle: () -> Unit, onSettings: () -> Unit, onAddDevice:
                     Text(statusText ?: "", style = MaterialTheme.typography.headlineLarge,
                         color = if (st.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(4.dp))
-                    Text(if (st.ip.isNotEmpty() && st.serving) "${st.ip}:${st.port}" else "Not reachable by phones", style = MaterialTheme.typography.bodyLarge,
+                    Text(if (st.ip.isNotEmpty() && st.serving) (st.addrs.firstOrNull()?.let { "${st.ip}:${st.port} · ${it.kind.label}" } ?: "${st.ip}:${st.port}") else "Not reachable by phones", style = MaterialTheme.typography.bodyLarge,
                         fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Pill("Add device (QR)", primary, MaterialTheme.colorScheme.onPrimary, Modifier.fillMaxWidth(), onClick = onAddDevice)
@@ -375,7 +375,7 @@ fun Settings(onBack: () -> Unit, perms: Int, onPerm: () -> Unit, onSharedQr: () 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 96.dp, bottom = 24.dp).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card {
                 Label("Serve only when")
-                Row2("On Wi-Fi", "Pause on mobile data", wifi) { wifi = it; Core.store.wifiOnly = it }
+                Row2("Only on Wi-Fi or hotspot", "Pause when only mobile data is on", wifi) { wifi = it; Core.store.wifiOnly = it }
                 Row2("Charging", "Pause on battery", charge) { charge = it; Core.store.chargingOnly = it }
             }
             Card {

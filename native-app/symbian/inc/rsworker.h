@@ -39,13 +39,16 @@ public:
     const RsConfig* iCfg;
     TInt iFolders[KRsMaxFolders];
     TInt iFolderCount;
-    TUint32 iIap;
+    TUint32 iIaps[RS_MAX_IAPS];    // access points that worked, last used first
+    TInt iIapCount;
+    TInt iQuiet;               // started by the timer: never ask for an access point
     TInt iApprove[KRsMaxFolders];  // per position: mirrored deletions the user OK'd
     volatile TInt iCancel;
     // progress
     RCriticalSection iLock;
     TInt iCurrent;             // position in iFolders, -1 before the first
     TInt iDirection;           // RS_DIR_*
+    TInt iPhase;               // RS_PHASE_*: syncing, looking for the server, reconnecting
     rs_i64 iDone;
     rs_i64 iTotal;
     rs_i64 iFileDone;
@@ -57,7 +60,10 @@ public:
     TRsFound iFound[KRsMaxFound];
     char iProbe[200];
     TInt iProbeOk;
-    TUint32 iIapUsed;
+    TUint32 iIapUsed;          // the access point this job used, 0 = none
+    TInt iMoved;               // the server answered at another address:
+    char iHost[48];            //   save iHost/iPort
+    TInt iPort;
     TInt iLeave;
     };
 
@@ -66,6 +72,7 @@ class TRsProgress
 public:
     TInt iCurrent;
     TInt iDirection;
+    TInt iPhase;
     rs_i64 iDone;
     rs_i64 iTotal;
     rs_i64 iFileDone;

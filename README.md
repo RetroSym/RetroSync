@@ -39,9 +39,11 @@ It is the same idea as [Syncthing](https://syncthing.org): a folder on two machi
 - **Computer side:** the real daemon and the real phone engine are tested against each other, with real files and real sockets: `python3 tests/test_sync.py` → 29 tests, all passing (Python 3.14). They cover first sync, both-way changes, deletions on either side, conflicts, interrupted transfers resuming, wrong key/device refusal, path traversal, ignore rules and the three folder modes.
 - **Phone side:** the app builds into `RetroSync.sis` (about 26 KB; Python for S60 1.4.5 is installed separately) and passes a Python 2.2 syntax/API checker, which is what Python for S60 1.4.5 runs. **It has not been run on a phone yet** (there was no device at hand while writing it). If something goes wrong it says so on screen and writes the reason to `E:\retrosync_log.txt`.
 
-## Native app (1.0.7)
+## Native app (1.1.0)
 
 The native C++ app (`native-app/`, see [native-app/README.md](native-app/README.md)) needs no Python runtime. Built for S60 3rd FP1 and FP2 (N82, N79) and, new in 1.0.7, a touch UI for the Nokia 808: progress ring while syncing, folder tiles, a 3-step first-run wizard, a folder page, a pairing page and a delete card, with tap and drag as well as keys. "Add common folders" also offers the `F:` memory-card media folders and `DCIM`. **The 808 has not been tried on hardware, and the progress ring's arc direction has not been seen on a real screen.** The Python app (`pys60/`) has no 808 work.
+
+1.1.0 (native app and Android app): works across networks. The Nokia finds the Android phone again when its address changed, on another Wi-Fi or on the Android phone's own hotspot, picks up a dropped connection in the same sync, and remembers every Wi-Fi that worked. The Android app keeps serving on its own hotspot. Not tried on a phone yet.
 
 ## What it does
 

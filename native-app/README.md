@@ -19,6 +19,24 @@ arc direction (it is drawn with `DrawPie`, whose direction was worked out
 from the documentation) has not been seen on a real screen and may run the
 wrong way. The Python app (`../pys60/`) has no 808 work.
 
+**1.1.0 any network (not tried on a phone yet):**
+- When the saved address does not answer (the Android phone got a new
+  address, you are on another Wi-Fi, or on the Android phone's own hotspot),
+  the sync looks for the server on this network: broadcast, this network's
+  own broadcast address, the gateway (the Android phone, on its hotspot) and
+  the saved address, then logs in with the pairing key, so only your own
+  server counts. It saves the new address, and the next sync goes straight
+  there. The screen says "Looking for <server> on this network...".
+- A connection that drops part way is picked up again on a fresh connection
+  in the same sync (twice at most); files already sent are not sent again.
+- Every Wi-Fi access point that worked is remembered (six, the last used
+  first). A sync joins one the phone is already connected to, then tries the
+  others without asking, and only then shows the access point list. A sync
+  started by the timer never shows the list. "Forget saved Wi-Fi networks"
+  clears them.
+- PC tests: `native-app/tests/test_network.py` (moved server, hotspot
+  gateway, wrong key, nothing found, dropped connection, saved Wi-Fi list).
+
 **1.0.7 touch UI (not seen on a phone):** dark theme, drawn by hand.
 - Home: status card, or a progress ring ("folder N of M", or percent for one
   folder) while syncing; folder tiles (state stripe, direction, last

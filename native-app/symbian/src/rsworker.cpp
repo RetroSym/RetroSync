@@ -45,8 +45,30 @@ public:
         iShared.iTotal = total;
         iShared.iLock.Signal();
         }
+    void Phase(int phase)
+        {
+        iShared.iLock.Wait();
+        iShared.iPhase = phase;
+        if (phase != RS_PHASE_SYNC)
+            {
+            iShared.iDirection = RS_DIR_NONE;
+            iShared.iDone = iShared.iTotal = iShared.iFileDone = iShared.iFileTotal = 0;
+            iShared.iFile[0] = 0;
+            }
+        iShared.iLock.Signal();
+        }
     TRsShared& iShared;
     };
+
+// the server answered somewhere else than the saved address: the UI saves it
+static void ReportTarget(TRsShared& aSh, const RsTarget& aT)
+    {
+    if (!aT.moved)
+        return;
+    aSh.iMoved = 1;
+    copy_c(aSh.iHost, sizeof(aSh.iHost), aT.host.c());
+    aSh.iPort = aT.port;
+    }
 
 static void RunSync(TRsShared& aSh, CRsSymbianPlatform& aPlat)
     {
@@ -54,6 +76,10 @@ static void RunSync(TRsShared& aSh, CRsSymbianPlatform& aPlat)
     RsStr stateDir;
     cfg.StateDir(stateDir);
     TRsWorkerCallbacks cb(aSh);
+    // one target for the whole run: when the server moved (new address from
+    // the router, another Wi-Fi, the Android phone's hotspot) the first
+    // folder finds it again and the others go straight there
+    RsTarget target(cfg.server.c(), cfg.port, cfg.serverName.c());
     for (TInt i = 0; i < aSh.iFolderCount; i++)
         {
         TRsFolderResult& res = aSh.iRes[i];
@@ -71,13 +97,22 @@ static void RunSync(TRsShared& aSh, CRsSymbianPlatform& aPlat)
         aSh.iCurrent = i;
         aSh.iDone = aSh.iTotal = aSh.iFileDone = aSh.iFileTotal = 0;
         aSh.iDirection = RS_DIR_NONE;
+        aSh.iPhase = RS_PHASE_SYNC;
         copy_c(aSh.iFile, sizeof(aSh.iFile), "");
         aSh.iLock.Signal();
-        aPlat.Log((RsStr("sync ").Add(fol.name).Add(" -> ").Add(cfg.server)).c());
-        RsSession s(aPlat, cfg.server.c(), cfg.port, cfg.key.c(), cfg.device.c(), fol,
-                    stateDir.c(), &cb, cfg.chunk, 3);
-        s.mirrorApproved = aSh.iApprove[i];
-        TInt r = s.Run();
+        aPlat.Log((RsStr("sync ").Add(fol.name).Add(" -> ").Add(target.host).AddC(':')
+                   .AddInt(target.port)).c());
+        RsSession* sp = 0;
+        TInt r = rs_sync_folder(aPlat, target, fol, cfg.key.c(), cfg.device.c(), stateDir.c(),
+                                &cb, cfg.chunk, 3, aSh.iApprove[i], sp);
+        ReportTarget(aSh, target);
+        if (!sp)
+            {
+            res.iState = ERsResFail;
+            copy_c(res.iText, sizeof(res.iText), "Failed: out of memory");
+            continue;
+            }
+        RsSession& s = *sp;
         res.iMirrorPending = s.stats.mirrorPending;
         res.iMirrorDeleted = s.stats.mirrorDeleted;
         RsStr text;
@@ -111,6 +146,7 @@ static void RunSync(TRsShared& aSh, CRsSymbianPlatform& aPlat)
                           .Add(s.stats.errors[e]->msg)).c());
             }
         copy_c(res.iText, sizeof(res.iText), text.c());
+        delete sp;
         }
     }
 
@@ -142,7 +178,33 @@ static void RunProbe(TRsShared& aSh, CRsSymbianPlatform& aPlat)
     const RsConfig& cfg = *aSh.iCfg;
     const char* folder = cfg.folders.Count() ? cfg.folders[0]->name.c() : "test";
     RsStr out;
-    TInt r = rs_probe(aPlat, cfg.server.c(), cfg.port, cfg.key.c(), cfg.device.c(), folder, out);
+    TInt r = rs_probe(aPlat, cfg.server.c(), cfg.port, cfg.key.c(), cfg.device.c(), folder, out, 12);
+    if (r != RS_OK && out.StartsWith("cannot reach") && aPlat.NetUp() && !aSh.iCancel)
+        {
+        // not at the saved address: look for it on this network
+        aPlat.Log((RsStr("probe: ").Add(out).Add(", looking on this network")).c());
+        TRsWorkerCallbacks cb(aSh);
+        cb.Phase(RS_PHASE_FIND);
+        RsStr host;
+        int port = cfg.port;
+        RsStr msg;
+        if (rs_locate(aPlat, cfg.server.c(), cfg.port, cfg.key.c(), cfg.device.c(), folder,
+                      cfg.serverName.c(), host, port, msg, &cb) == RS_OK)
+            {
+            r = RS_OK;
+            out = msg;
+            if (!host.Eq(cfg.server.c()) || port != cfg.port)
+                {
+                aSh.iMoved = 1;
+                copy_c(aSh.iHost, sizeof(aSh.iHost), host.c());
+                aSh.iPort = port;
+                }
+            }
+        else
+            {
+            out.Add("; ").Add(msg);
+            }
+        }
     aSh.iProbeOk = r == RS_OK;
     copy_c(aSh.iProbe, sizeof(aSh.iProbe), out.c());
     aPlat.Log((RsStr("probe: ").Add(out)).c());
@@ -160,14 +222,15 @@ static void WorkL(TRsShared& aSh)
         delete plat;
         User::Leave(r);
         }
-    plat->iIap = aSh.iIap;
+    plat->SetIaps(aSh.iIaps, aSh.iIapCount);
+    plat->iNoPrompt = aSh.iQuiet != 0;
     if (aSh.iJob == ERsJobSync)
         RunSync(aSh, *plat);
     else if (aSh.iJob == ERsJobFind)
         RunFind(aSh, *plat);
     else
         RunProbe(aSh, *plat);
-    aSh.iIapUsed = plat->iIap;
+    aSh.iIapUsed = plat->iIapUsed;
     delete plat;
     }
 
@@ -235,7 +298,11 @@ void CRsWorker::StartL(TInt aJob)
     sh.iProbe[0] = 0;
     sh.iProbeOk = 0;
     sh.iLeave = 0;
-    sh.iIapUsed = sh.iIap;
+    sh.iIapUsed = 0;
+    sh.iMoved = 0;
+    sh.iHost[0] = 0;
+    sh.iPort = 0;
+    sh.iPhase = RS_PHASE_SYNC;
     for (TInt i = 0; i < KRsMaxFolders; i++)
         {
         sh.iRes[i].iState = ERsResNone;
@@ -266,6 +333,7 @@ void CRsWorker::ReadProgress(TRsProgress& aOut)
     sh.iLock.Wait();
     aOut.iCurrent = sh.iCurrent;
     aOut.iDirection = sh.iDirection;
+    aOut.iPhase = sh.iPhase;
     aOut.iDone = sh.iDone;
     aOut.iTotal = sh.iTotal;
     aOut.iFileDone = sh.iFileDone;

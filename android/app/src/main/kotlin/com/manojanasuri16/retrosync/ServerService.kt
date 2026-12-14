@@ -14,6 +14,7 @@ import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -23,6 +24,8 @@ import android.os.Looper
 import android.os.PowerManager
 import com.manojanasuri16.retrosync.engine.FolderCfg
 import com.manojanasuri16.retrosync.engine.Host
+import com.manojanasuri16.retrosync.engine.LanAddr
+import com.manojanasuri16.retrosync.engine.LanAddrs
 import com.manojanasuri16.retrosync.engine.RsServer
 import com.manojanasuri16.retrosync.engine.ServerConfig
 import java.io.File
@@ -39,7 +42,10 @@ class ServerService : Service(), Host {
     private var mcLock: WifiManager.MulticastLock? = null
     private var wake: PowerManager.WakeLock? = null
     private var netCb: ConnectivityManager.NetworkCallback? = null
+    private var allCb: ConnectivityManager.NetworkCallback? = null
     private var batRx: BroadcastReceiver? = null
+    private var apRx: BroadcastReceiver? = null
+    private var lastAddrs: List<LanAddr> = emptyList()
     private var started = false
     private lateinit var logFile: File
 
@@ -96,14 +102,58 @@ class ServerService : Service(), Host {
         }
         netCb = cb
         cm.registerDefaultNetworkCallback(cb)
+        // every network, not only the default one: joining a Wi-Fi while
+        // mobile data stays the default, a Wi-Fi without internet, and so on
+        val all = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Network) = post()
+            override fun onLost(n: Network) = post()
+            override fun onLinkPropertiesChanged(n: Network, lp: android.net.LinkProperties) = post()
+        }
+        try { cm.registerNetworkCallback(NetworkRequest.Builder().build(), all); allCb = all } catch (_: Exception) {}
         batRx = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) = post() }
         registerReceiver(batRx, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        // this phone's own hotspot (and USB tethering) is no "network" to
+        // ConnectivityManager: listen for it being switched on and off
+        apRx = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { post(); main.postDelayed(eval, 3000) } }
+        val apFilter = IntentFilter().apply {
+            addAction("android.net.wifi.WIFI_AP_STATE_CHANGED")
+            addAction("android.net.conn.TETHER_STATE_CHANGED")
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(apRx, apFilter, Context.RECEIVER_EXPORTED)
+        else registerReceiver(apRx, apFilter)
+        // and a slow look every 20 s for anything no broadcast reports
+        main.postDelayed(recheck, RECHECK_MS)
         Core.state.value = Core.state.value.copy(running = true, error = null)
         post()
     }
 
     private fun post() { main.removeCallbacks(eval); main.postDelayed(eval, 300) }
     private val eval = Runnable { evaluate() }
+    private val recheck: Runnable = object : Runnable {
+        override fun run() {
+            if (!started) return
+            if (lanAddrs() != lastAddrs) post()
+            main.postDelayed(this, RECHECK_MS)
+        }
+    }
+
+    /** The local addresses a Nokia can reach: Wi-Fi, this phone's hotspot, USB or Ethernet. */
+    private fun lanAddrs(): List<LanAddr> {
+        return try {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            @Suppress("DEPRECATION")
+            val wifi = cm.allNetworks.mapNotNull { n ->
+                val c = cm.getNetworkCapabilities(n)
+                if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) cm.getLinkProperties(n)?.interfaceName else null
+            }.toSet()
+            val all = ArrayList<Pair<String, String>>()
+            for (i in NetworkInterface.getNetworkInterfaces().toList()) {
+                if (!i.isUp || i.isLoopback) continue
+                for (a in i.inetAddresses) if (a is Inet4Address) a.hostAddress?.let { all.add(i.name to it) }
+            }
+            LanAddrs.pick(all, wifi)
+        } catch (_: Exception) { emptyList() }
+    }
 
     private fun unmet(): String? {
         val st = Core.store
@@ -113,17 +163,20 @@ class ServerService : Service(), Host {
             val plugged = (b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
             if (!plugged && status != BatteryManager.BATTERY_STATUS_CHARGING) return "Paused: waiting for the charger"
         }
+        // "On Wi-Fi" means a local network the Nokia can be on: a Wi-Fi this
+        // phone joined, or this phone's own hotspot while mobile data is the
+        // active network (it used to pause there), or USB/Ethernet
+        if (lastAddrs.isNotEmpty()) return null
+        if (st.wifiOnly) return "Paused: waiting for Wi-Fi or this phone's hotspot"
         val cm = getSystemService(ConnectivityManager::class.java)
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-        if (st.wifiOnly) {
-            val ok = caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
-            if (!ok) return "Paused: waiting for Wi-Fi"
-        } else if (caps == null) return "Paused: no network"
+        if (cm.getNetworkCapabilities(cm.activeNetwork) == null) return "Paused: no network"
         return null
     }
 
     @Synchronized private fun evaluate() {
         if (!started) return
+        val before = lastAddrs
+        lastAddrs = lanAddrs()
         val why = unmet()
         val blocked = blocker()
         if (why == null && server == null) {
@@ -132,9 +185,9 @@ class ServerService : Service(), Host {
                 s.start()
                 server = s
                 val ip = localIp()
-                Core.state.value = Core.state.value.copy(serving = true, pausedReason = null, error = blocked, ip = ip, port = s.port)
-                Core.log("Serving on $ip:${s.port}")
-                update(blocked ?: "Serving on $ip:${s.port}")
+                Core.state.value = Core.state.value.copy(serving = true, pausedReason = null, error = blocked, ip = ip, addrs = lastAddrs, port = s.port)
+                Core.log("Serving on ${where(s.port)}")
+                update(blocked ?: "Serving on ${where(s.port)}")
             } catch (e: Exception) {
                 Core.state.value = Core.state.value.copy(serving = false, error = "Cannot start: ${e.message}")
                 Core.log("Cannot start: ${e.message}")
@@ -142,19 +195,27 @@ class ServerService : Service(), Host {
             }
         } else if (why != null) {
             if (server != null) { server?.stop(); server = null; Core.log(why) }
-            Core.state.value = Core.state.value.copy(serving = false, pausedReason = why)
+            Core.state.value = Core.state.value.copy(serving = false, pausedReason = why, addrs = lastAddrs)
             update(why)
         } else if (server != null) {
+            // the server listens on every address, so it keeps serving when
+            // the Wi-Fi changes; only what the screen and the QR show changes
             val ip = localIp()
-            Core.state.value = Core.state.value.copy(ip = ip, error = blocked)
-            update(blocked ?: "Serving on $ip:${server!!.port}")
+            if (lastAddrs != before) Core.log(if (lastAddrs.isEmpty()) "No local network address" else "Now reachable on ${where(server!!.port)}")
+            Core.state.value = Core.state.value.copy(ip = ip, addrs = lastAddrs, error = blocked)
+            update(blocked ?: "Serving on ${where(server!!.port)}")
         }
     }
 
     private fun update(text: String) =
         getSystemService(NotificationManager::class.java).notify(1, notification(text))
 
+    private fun where(port: Int): String =
+        if (lastAddrs.isEmpty()) "${localIp()}:$port"
+        else lastAddrs.joinToString(", ") { "${it.ip}:$port (${it.kind.label})" }
+
     private fun localIp(): String {
+        lastAddrs.firstOrNull()?.let { return it.ip }
         try {
             val all = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
             val pref = all.sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("eth")) 0 else 1 }
@@ -169,6 +230,11 @@ class ServerService : Service(), Host {
         server?.stop(); server = null
         netCb?.let { try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Exception) {} }
         netCb = null
+        allCb?.let { try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } catch (_: Exception) {} }
+        allCb = null
+        apRx?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        apRx = null
+        main.removeCallbacks(recheck)
         batRx?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
         batRx = null
         wifiLock?.takeIf { it.isHeld }?.release(); mcLock?.takeIf { it.isHeld }?.release(); wake?.takeIf { it.isHeld }?.release()
@@ -221,5 +287,6 @@ class ServerService : Service(), Host {
     companion object {
         const val CH = "server"
         const val ACTION_STOP = "com.manojanasuri16.retrosync.STOP"
+        const val RECHECK_MS = 20_000L
     }
 }

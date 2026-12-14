@@ -98,7 +98,7 @@ fun PairingQr(st: UiState, onStart: () -> Unit, key: String = remember { Core.st
     if (payload == null) {
         val why = when {
             !st.running -> "The server is not running, so there is no address to put in a QR code."
-            st.ip.isEmpty() || !st.serving -> "No Wi-Fi address yet. Connect to Wi-Fi (${st.pausedReason ?: "waiting for the server"}) and the QR code appears here."
+            st.ip.isEmpty() || !st.serving -> "No local address yet. Join a Wi-Fi or turn on this phone's hotspot (${st.pausedReason ?: "waiting for the server"}) and the QR code appears here."
             else -> "This address cannot be put in a QR code."
         }
         Text(why, style = MaterialTheme.typography.bodyMedium)
@@ -134,6 +134,9 @@ fun PairingQr(st: UiState, onStart: () -> Unit, key: String = remember { Core.st
             Switch(match, { match = it; Core.store.matchNokia = it })
         }
         Text("${st.ip}:${st.port}", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+        if (st.addrs.size > 1) Text("Also reachable on " + st.addrs.drop(1).joinToString(", ") { "${it.ip} (${it.kind.label})" } +
+            ". The Nokia finds this phone on any of them by itself.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Text(key, style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
         Text("On the Nokia: RetroSync > Scan QR", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
