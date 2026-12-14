@@ -312,19 +312,6 @@ void CRsAppUi::IdleCard()
     iDash->SetStatus(_L("Ready"));
     }
 
-// the short name a folder row shows for its direction
-static const TDesC& ModeShort(TInt aMode)
-    {
-    _LIT(KTwo, "Two-way");
-    _LIT(KBackup, "Backup");
-    _LIT(KToPhone, "To phone");
-    if (aMode == RS_SENDONLY)
-        return KBackup;
-    if (aMode == RS_RECEIVEONLY)
-        return KToPhone;
-    return KTwo;
-    }
-
 void CRsAppUi::RefreshL()
     {
     if (!iDash)
@@ -351,7 +338,7 @@ void CRsAppUi::RefreshL()
                 }
             }
         TRsLast* l = Last(f.name);
-        // "Two-way · 12 sent · 14.12 14:02"
+        // "12 sent · 14:02"
         if (pos >= 0 && pos == sh->iCurrent)
             {
             row.iState = -1;
@@ -374,9 +361,8 @@ void CRsAppUi::RefreshL()
             }
         TBuf<100> tail;
         ToU(sub, tail);
-        row.iSub.Copy(ModeShort(f.mode));
-        row.iSub.Append(_L(" \x00B7 "));
-        row.iSub.Append(tail.Left(row.iSub.MaxLength() - row.iSub.Length()));
+        // the tile draws the direction itself; this is "12 sent · 14:02"
+        row.iSub.Copy(tail.Left(row.iSub.MaxLength()));
         if (l && pos < 0 && row.iSub.Length() + 20 < row.iSub.MaxLength())
             {
             TBuf<16> w;

@@ -19,14 +19,17 @@ arc direction (it is drawn with `DrawPie`, whose direction was worked out
 from the documentation) has not been seen on a real screen and may run the
 wrong way. The Python app (`../pys60/`) has no 808 work.
 
-**1.1.0 new look (not tried on a phone yet):** one palette shared with the
-Android app (`symbian/inc/rstheme.h`): near-black ground, grey cards, cyan
-for the main action, green / red for results only. The main screen shows the
-computer card (status dot, the computer's name, its address), a cyan
-"Sync all now" under it and one row per folder: a tinted direction icon,
-"Two-way / Backup / To phone · last result · time" and a Done / Check /
-Failed word. While a sync runs, a cyan ring shows the whole run and Stop
-sits at the bottom. Up/Down move through the screen in the order drawn.
+**1.1.0 new look, Tiles (not tried on a phone yet):** the 1.0 colours
+(`symbian/inc/rstheme.h`): black ground, blue-grey cards, cyan for the main
+action, amber only for warnings, green / red for results. The main screen
+shows the computer card (a strip on the left in the status colour, the
+computer's name, "Ready · its address"), a cyan "Sync all now" button with
+square-ish corners and the folders as tiles, two to a row: the direction
+drawn in its colour (cyan two-way, green backup, violet to phone), the name,
+"Two-way / Backup / To phone" and "Done 12 sent · 14:02". "Add folder" is
+the last tile. While a sync runs, a cyan ring shows the whole run and Stop
+sits at the bottom. The arrow keys move through the grid; up from the top
+row reaches Sync all now, then the card.
 
 **1.1.0 any network (not tried on a phone yet):**
 - When the saved address does not answer (the Android phone got a new

@@ -1,5 +1,5 @@
 // RetroSync native: the main screen. The computer card, "Sync all now" and
-// one row per folder (OK syncs that folder). Drawn
+// one tile per folder, two to a row (OK syncs that folder). Drawn
 // by hand into an off-screen bitmap and copied to the window, so a key press
 // costs one small repaint and nothing flickers.
 #ifndef RSDASHBOARD_H
@@ -63,10 +63,9 @@ private:
     void Move(TInt aDx, TInt aDy);
     void DrawRing(CFbsBitGc& gc, TInt& aY);
     void DrawWizard(CFbsBitGc& gc, TInt& aY);
-    void DrawRow(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel);
+    void DrawTile(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel);
+    void DrawAddTile(CFbsBitGc& gc, const TRect& aRect, TBool aSel);
     void DrawBar(CFbsBitGc& gc, const TRect& aBar, TRgb aColor);
-    TInt OrderAt(TInt aPos) const;
-    TInt OrderPos(TInt aFocus) const;
     void DrawButton(CFbsBitGc& gc, const TRect& aRect, const TDesC& aText, TBool aSel,
                     TBool aStop);
     void Hit(const TRect& aRect, TInt aFocus);
@@ -77,7 +76,7 @@ private:
     void DrawIcon(CFbsBitGc& gc, const TPoint& aAt, TInt aMode);
     void Text(CFbsBitGc& gc, const CFont* aFont, const TDesC& aText, TInt aX, TInt aBaseline,
               TInt aMaxWidth, TRgb aColor);
-    TInt RowHeight() const;
+    TInt RowHeight() const;    // one tile
     void KeepVisible();
 
     MRsDashObserver& iObserver;
@@ -86,7 +85,7 @@ private:
     CFbsBitGc* iGc;
     CArrayFixFlat<TRsRow>* iRows;
     TInt iFocus;
-    TInt iTop;                 // first visible row
+    TInt iTop;                 // first visible row of tiles
     TInt iRowsTop;             // y of the first row, from the last render
     TInt iCardBottom;
     TInt iRingDone, iRingTotal, iRingMille;

@@ -125,7 +125,7 @@ void CRsCardDialog::Draw(const TRect& aRect) const
         gc.SetPenColor(sel ? TRgb(0xFF, 0xFF, 0xFF) : RsTheme::Border());
         gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
         gc.SetBrushColor(b == 0 ? Accent() : RsTheme::Card());
-        gc.DrawRoundRect(r, TSize(r.Height(), r.Height()));
+        gc.DrawRoundRect(r, TSize(RsTheme::KButtonCorner, RsTheme::KButtonCorner));
         gc.SetPenSize(TSize(1, 1));
         TBuf<40> v(b == 0 ? iYes->Left(40) : iNo->Left(40));
         AknTextUtils::ClipToFit(v, *iBold, r.Width() - 2 * KPad);
