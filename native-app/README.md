@@ -13,11 +13,11 @@ as a check. Keypad and softkeys on N79/N82, touch on the 808. It can be
 installed next to the Python RetroSync: different UID, different exe and
 resource names, its own sync history.
 
-**Nokia 808: UNTESTED on hardware.** It compiles and links, and the engine
-is tested on the PC, but no 808 has run it. In particular the progress ring's
-arc direction (it is drawn with `DrawPie`, whose direction was worked out
-from the documentation) has not been seen on a real screen and may run the
-wrong way. The Python app (`../pys60/`) has no 808 work.
+**Nokia 808: not verified on hardware.** 1.1.0 has been copied to a real 808
+but not yet run there; it compiles and links for FP1 and FP2, and the engine
+is tested on the PC. The 1.1.0 phone log from an earlier build on the 808
+showed the hotspot problem that 1.1.0 fixes. The Python app (`../pys60/`) has
+no 808 work.
 
 **1.1.0 new look, clean list (not tried on a phone yet):** the 1.0 colours
 (`symbian/inc/rstheme.h`): black ground, cyan for the main action, amber only
@@ -52,12 +52,13 @@ DrawEllipse / thick DrawLine, which have stair-stepped edges.
   first). A sync joins one the phone is already connected to, then tries the
   others without asking, and only then shows the access point list. A Wi-Fi
   the phone joined in its own settings counts too, even one this app has not
-  used yet (the Android phone's hotspot); mobile data never does.
-- When the saved address is not on the network the phone is on now (saved
-  192.168.1.x, now on a hotspot's 10.x), the sync looks for the server at once
-  instead of waiting for the old address to time out. A sync
+  used yet (the Android phone's hotspot); mobile data never does. A sync
   started by the timer never shows the list. "Forget saved Wi-Fi networks"
   clears them.
+- When the saved address is not on the network the phone is on now (saved
+  192.168.1.x, now on a hotspot's 10.x), the sync looks for the server at once
+  instead of waiting for the old address to time out. The 808 often reports
+  no netmask; when its gateway is in the same /24, the app takes a /24.
 - PC tests: `native-app/tests/test_network.py` (moved server, hotspot
   gateway, saved address on another network, wrong key, nothing found,
   dropped connection, saved Wi-Fi list).
