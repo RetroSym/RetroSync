@@ -692,6 +692,18 @@ int CRsSymbianPlatform::LocalNet(RsStr& addr, RsStr& mask, RsStr& gateway)
             }
         }
     s.Close();
+    if (best >= 0 && mask.Empty() && !gateway.Empty())
+        {
+        // the 808 often reports no netmask ("mask ?" in the log). Home
+        // routers and Android hotspots hand out a /24, so when the gateway
+        // is in the same /24 as this phone, take that: the network's own
+        // broadcast address and the "saved address is on another network"
+        // check then work too
+        unsigned a = 0, g = 0;
+        if (rs_ipv4_parse(addr.c(), a) && rs_ipv4_parse(gateway.c(), g) &&
+            (a & 0xFFFFFF00u) == (g & 0xFFFFFF00u))
+            mask = "255.255.255.0";
+        }
     return best >= 0 ? 0 : -1;
     }
 
