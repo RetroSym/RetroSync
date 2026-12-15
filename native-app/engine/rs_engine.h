@@ -262,6 +262,9 @@ int rs_sync_folder(RsPlatform& plat, RsTarget& target, const RsFolder& folder, c
                    int pipeline, int approve, RsSession*& out);
 
 // IPv4 helpers: dotted quad <-> 32-bit value (false when not a plain IPv4)
+// true when "host" is an IPv4 address outside the network this phone is on
+// now (its address and mask), so connecting to it can only time out
+bool rs_off_net(RsPlatform& plat, const char* host);
 bool rs_ipv4_parse(const char* s, unsigned& out);
 void rs_ipv4_format(unsigned v, RsStr& out);
 // the broadcast address of addr/mask ("192.168.43.255"); empty if unknown

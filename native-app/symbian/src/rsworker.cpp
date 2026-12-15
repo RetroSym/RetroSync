@@ -178,7 +178,16 @@ static void RunProbe(TRsShared& aSh, CRsSymbianPlatform& aPlat)
     const RsConfig& cfg = *aSh.iCfg;
     const char* folder = cfg.folders.Count() ? cfg.folders[0]->name.c() : "test";
     RsStr out;
-    TInt r = rs_probe(aPlat, cfg.server.c(), cfg.port, cfg.key.c(), cfg.device.c(), folder, out, 12);
+    TInt r;
+    if (rs_off_net(aPlat, cfg.server.c()))
+        {
+        // on another network than the saved address: look for it at once
+        r = RS_ESYNC;
+        out = "cannot reach ";
+        out.Add(cfg.server).AddC(':').AddInt(cfg.port).Add(" (not on this network)");
+        }
+    else
+        r = rs_probe(aPlat, cfg.server.c(), cfg.port, cfg.key.c(), cfg.device.c(), folder, out, 12);
     if (r != RS_OK && out.StartsWith("cannot reach") && aPlat.NetUp() && !aSh.iCancel)
         {
         // not at the saved address: look for it on this network

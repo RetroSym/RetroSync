@@ -50,11 +50,17 @@ DrawEllipse / thick DrawLine, which have stair-stepped edges.
   in the same sync (twice at most); files already sent are not sent again.
 - Every Wi-Fi access point that worked is remembered (six, the last used
   first). A sync joins one the phone is already connected to, then tries the
-  others without asking, and only then shows the access point list. A sync
+  others without asking, and only then shows the access point list. A Wi-Fi
+  the phone joined in its own settings counts too, even one this app has not
+  used yet (the Android phone's hotspot); mobile data never does.
+- When the saved address is not on the network the phone is on now (saved
+  192.168.1.x, now on a hotspot's 10.x), the sync looks for the server at once
+  instead of waiting for the old address to time out. A sync
   started by the timer never shows the list. "Forget saved Wi-Fi networks"
   clears them.
 - PC tests: `native-app/tests/test_network.py` (moved server, hotspot
-  gateway, wrong key, nothing found, dropped connection, saved Wi-Fi list).
+  gateway, saved address on another network, wrong key, nothing found,
+  dropped connection, saved Wi-Fi list).
 
 **1.0.7 touch UI (not seen on a phone):** dark theme, drawn by hand.
 - Home: status card, or a progress ring ("folder N of M", or percent for one

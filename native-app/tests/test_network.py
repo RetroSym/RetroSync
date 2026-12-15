@@ -223,6 +223,20 @@ class Net(unittest.TestCase):
         self.assertEqual(target, ("127.0.0.1", srv.port, True))
         self.assertEqual(self.read(self.phone, "b.jpg"), b"C" * 3000)
 
+    def test_saved_address_on_another_network_is_not_waited_for(self):
+        # the 808 moved from the home Wi-Fi (saved 192.168.1.2) to the Android
+        # phone's hotspot: the old address is not on this network, so the
+        # phone looks for the server at once instead of waiting for the old
+        # address to time out (30 s here), and finds it at the gateway
+        srv = self.server()
+        self.put(srv.root, "h.jpg", b"H" * 2000)
+        code, out, target, took = self.sync("192.168.1.2", srv.port, "test-pc", quick=30,
+                                            env={"RS_FAKE_NET": "127.0.0.9,255.255.255.0,127.0.0.1"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(target, ("127.0.0.1", srv.port, True))
+        self.assertEqual(self.read(self.phone, "h.jpg"), b"H" * 2000)
+        self.assertLess(took, 15)
+
     def test_a_server_with_another_key_is_not_taken(self):
         dport = free_port(socket.SOCK_DGRAM)
         decoy = self.server(name="neighbour", key=OTHER_KEY, discovery_port=dport)

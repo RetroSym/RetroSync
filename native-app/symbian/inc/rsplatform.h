@@ -67,6 +67,7 @@ private:
     TBool ToName(const char* aPath, TFileName& aOut);
     RsSocket* ConnectOnce(const char* host, int port, int timeoutSec, RsStr& err, TInt& aWhy);
     TBool KnownIap(TUint32 aId) const;
+    TBool OnWlan();             // the open connection is Wi-Fi, not mobile data
     TInt ReopenConn();
     TInt iNetFailed;           // EnsureNet gave up in this job: do not ask again
     RsStr iNetErr;

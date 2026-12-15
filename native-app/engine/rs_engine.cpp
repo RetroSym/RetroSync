@@ -2080,6 +2080,25 @@ void rs_bcast_addr(const char* addr, const char* mask, RsStr& out)
     rs_ipv4_format(a | inv, out);
     }
 
+bool rs_off_net(RsPlatform& plat, const char* host)
+    {
+    unsigned h, a, m;
+    if (!host || !rs_ipv4_parse(host, h))
+        return false;          // a host name: only connecting can tell
+    RsStr la, lm, lg;
+    if (plat.LocalNet(la, lm, lg) != 0 || !rs_ipv4_parse(la.c(), a) || !rs_ipv4_parse(lm.c(), m))
+        return false;
+    unsigned inv = ~m;
+    if ((inv & (inv + 1)) != 0 || (m >> 24) != 0xFF || inv == 0)
+        return false;          // no sane netmask: do not guess
+    if ((h & m) == (a & m))
+        return false;
+    RsStr msg("saved address ");
+    msg.Add(host).Add(" is not on this network (here ").Add(la).AddC('/').Add(lm).AddC(')');
+    plat.Log(msg.c());
+    return true;
+    }
+
 struct RsCand
     {
     RsStr host;
@@ -2229,9 +2248,22 @@ int rs_sync_folder(RsPlatform& plat, RsTarget& t, const RsFolder& folder, const 
             return RS_ESYNC;
             }
         out->connectTimeout = t.searched ? 30 : t.quickTimeout;
-        if (cb)
-            cb->Phase(drops ? RS_PHASE_RECONNECT : RS_PHASE_SYNC);
-        r = out->Run();
+        if (!t.searched && !drops && rs_off_net(plat, t.host.c()))
+            {
+            // the phone is on another network than the saved address (the
+            // Android phone's hotspot instead of the home Wi-Fi): look for the
+            // server at once rather than wait for the old address to time out
+            out->unreachable = true;
+            out->error = "cannot reach ";
+            out->error.Add(t.host).AddC(':').AddInt(t.port).Add(" (not on this network)");
+            r = RS_ESYNC;
+            }
+        else
+            {
+            if (cb)
+                cb->Phase(drops ? RS_PHASE_RECONNECT : RS_PHASE_SYNC);
+            r = out->Run();
+            }
         carry_counts(carried, out->stats);
         if (r == RS_ECANCEL || (cb && cb->Cancelled()))
             return r;

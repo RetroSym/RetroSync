@@ -478,6 +478,18 @@ TBool CRsSymbianPlatform::KnownIap(TUint32 aId) const
     return EFalse;
     }
 
+TBool CRsSymbianPlatform::OnWlan()
+    {
+    // the access point's service table: LANService is WLAN (and Ethernet),
+    // OutgoingGPRS is mobile data. When it cannot be read, take it.
+    TBuf<64> type;
+    _LIT(KType, "IAP\\IAPServiceType");
+    if (iConn.GetDesSetting(KType, type) != KErrNone)
+        return ETrue;
+    _LIT(KLan, "LANService");
+    return type.CompareF(KLan) == 0;
+    }
+
 TInt CRsSymbianPlatform::ReopenConn()
     {
     iConn.Close();
@@ -517,26 +529,50 @@ TInt CRsSymbianPlatform::EnsureNet(RsStr& aErr)
     iConnOpen = ETrue;
     r = KErrNotFound;
     RsStr how;
-    // 1. a Wi-Fi this app used before that the phone is connected to now
-    //    (started by another app, or the 808 joining a known WLAN by itself)
+    // 1. a connection the phone has up already: first a Wi-Fi this app used
+    //    before, then any other Wi-Fi (the 808 joined the Android phone's
+    //    hotspot, or a new network, in its own Wi-Fi settings). Starting a
+    //    saved access point instead would drop the Wi-Fi the person just
+    //    chose for an old one that is not in range. Mobile data never
+    //    counts: the Android phone is never reachable over it.
     TUint count = 0;
-    if (iIapCount && iConn.EnumerateConnections(count) == KErrNone)
+    if (iConn.EnumerateConnections(count) == KErrNone)
         {
-        for (TUint i = 1; i <= count && r != KErrNone; i++)
+        for (TInt pass = 0; pass < 2 && r != KErrNone; pass++)
             {
-            TConnectionInfoBuf info;
-            if (iConn.GetConnectionInfo(i, info) != KErrNone || !KnownIap(info().iIapId))
-                continue;
-            r = iConn.Attach(info, RConnection::EAttachTypeNormal);
-            if (r == KErrNone)
+            for (TUint i = 1; i <= count && r != KErrNone; i++)
                 {
-                how = "joined the running connection, access point ";
-                how.AddInt(info().iIapId);
-                }
-            else if (ReopenConn() != KErrNone)
-                {
-                aErr = "no network service";
-                return KErrGeneral;
+                TConnectionInfoBuf info;
+                if (iConn.GetConnectionInfo(i, info) != KErrNone)
+                    continue;
+                if ((pass == 0) != (KnownIap(info().iIapId) != EFalse))
+                    continue;
+                r = iConn.Attach(info, RConnection::EAttachTypeNormal);
+                if (r == KErrNone && !OnWlan())
+                    {
+                    RsStr m("access point ");
+                    m.AddInt(info().iIapId).Add(" is up but is not Wi-Fi, not used");
+                    Log(m.c());
+                    r = KErrNotFound;
+                    }
+                if (r == KErrNone)
+                    {
+                    how = pass == 0 ? "joined the running connection, access point "
+                                    : "joined the phone's current Wi-Fi, access point ";
+                    how.AddInt(info().iIapId);
+                    }
+                else if (ReopenConn() != KErrNone)
+                    {
+                    aErr = "no network service";
+                    return KErrGeneral;
+                    }
+                else
+                    {
+                    // a fresh handle has no list yet: take it again
+                    r = KErrNotFound;
+                    if (iConn.EnumerateConnections(count) != KErrNone)
+                        count = 0;
+                    }
                 }
             }
         }
