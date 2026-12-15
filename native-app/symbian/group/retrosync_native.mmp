@@ -31,6 +31,8 @@ SOURCE          rsqrscan.cpp
 SOURCE          rsbrowser.cpp
 SOURCE          rspage.cpp
 SOURCE          rscard.cpp
+// smooth round shapes and icons for the hand-drawn screens
+SOURCE          rsdraw.cpp
 
 SOURCEPATH      ..\data
 START RESOURCE  retrosync_native.rss

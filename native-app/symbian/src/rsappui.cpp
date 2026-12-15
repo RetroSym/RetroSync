@@ -55,9 +55,16 @@ static TBool SameLocal(const RsStr& aA, const RsStr& aB)
 // --------------------------------------------------------------------------
 // construction
 
+// CAknAppUiBase::EAknTouchCompatibleFlag (S60 5.0+), missing from the 3.x
+// SDK headers. Without it Symbian Belle (Nokia 808) runs the app in a
+// compatibility window drawn at a lower resolution and scaled up, so every
+// edge and letter comes out blocky. With it the app draws at the screen's
+// own 360x640. Older phones (N79/N82) ignore the bit.
+const TInt KRsTouchCompatibleFlag = 0x00800000;
+
 void CRsAppUi::ConstructL()
     {
-    BaseConstructL(EAknEnableSkin);
+    BaseConstructL(EAknEnableSkin | KRsTouchCompatibleFlag);
     iListFolder = -1;
     iPolledCurrent = -2;
     iLastKind = ERsCardIdle;
@@ -265,7 +272,7 @@ TInt CRsAppUi::CurrentFolder() const
 
 void CRsAppUi::IdleCard()
     {
-    TBuf<120> a, b, c;
+    TBuf<120> b;
     if (iCfg->server.Empty() || iCfg->key.Empty())
         {
         iDash->SetCard(ERsCardIdle, _L("Pair with your computer"),
@@ -282,28 +289,34 @@ void CRsAppUi::IdleCard()
         iDash->SetWizard(2, _L("Choose folders"));
         return;
         }
-    if (iLastTitle.Length())
-        {
-        iDash->SetCard(iLastKind, iLastTitle, iLastLine, KNullDesC, -1);
-        return;
-        }
+    // the computer card: status with its dot, the computer's name, its address
+    TBuf<40> name;
+    if (!iCfg->serverName.Empty())
+        ToU(iCfg->serverName, name);
+    else
+        name.Copy(_L("Your computer"));
     TBuf<100> srv;
     ToU(iCfg->server, srv);
-    b.Copy(_L("Computer: "));
-    if (!iCfg->serverName.Empty())
+    b.Copy(srv.Left(b.MaxLength() - 8));
+    if (iCfg->port != RS_DEFAULT_PORT)
         {
-        TBuf<32> sn;
-        ToU(iCfg->serverName, sn);
-        b.Append(sn);
-        b.Append(_L(" "));
+        b.Append(':');
+        b.AppendNum(iCfg->port);
         }
-    b.Append(srv.Left(b.MaxLength() - b.Length()));
-    iDash->SetCard(ERsCardIdle, _L("Ready to sync"), b, KNullDesC, -1);
     if (iLast.Count() == 0)
         {
         iDash->SetCard(ERsCardIdle, _L("Ready for the first sync"), b, KNullDesC, -1);
         iDash->SetWizard(3, _L("Start first sync"));
+        return;
         }
+    if (iLastTitle.Length())
+        {
+        iDash->SetCard(iLastKind, name, b, iLastLine, -1);
+        iDash->SetStatus(iLastTitle);
+        return;
+        }
+    iDash->SetCard(ERsCardIdle, name, b, KNullDesC, -1);
+    iDash->SetStatus(_L("Ready"));
     }
 
 void CRsAppUi::RefreshL()
@@ -332,27 +345,38 @@ void CRsAppUi::RefreshL()
                 }
             }
         TRsLast* l = Last(f.name);
+        // "12 sent · 14:02"
         if (pos >= 0 && pos == sh->iCurrent)
             {
             row.iState = -1;
-            sub = "Syncing now";
+            sub = "now";
             }
         else if (pos >= 0 && pos > sh->iCurrent)
             {
-            sub = "Waiting";
+            sub = "waiting its turn";
             if (l)
                 row.iState = l->state;
             }
         else if (l)
             {
             row.iState = l->state;
-            sub.Add(l->when).Add("  ").Add(l->text);
+            sub.Add(l->text);
             }
         else
             {
-            sub.Add(rs_mode_label(f.mode)).Add("  ").Add(f.local);
+            sub.Add(f.local);
             }
-        ToU(sub, row.iSub);
+        TBuf<100> tail;
+        ToU(sub, tail);
+        // the tile draws the direction itself; this is "12 sent · 14:02"
+        row.iSub.Copy(tail.Left(row.iSub.MaxLength()));
+        if (l && pos < 0 && row.iSub.Length() + 20 < row.iSub.MaxLength())
+            {
+            TBuf<16> w;
+            ToU(l->when, w);
+            row.iSub.Append(_L(" \x00B7 "));
+            row.iSub.Append(w);
+            }
         rows->AppendL(row);
         }
     iDash->SetRowsL(*rows);
@@ -460,7 +484,12 @@ void CRsAppUi::StartJobL(TInt aJob)
     {
     TRsShared& sh = iWorker->Shared();
     sh.iCfg = iCfg;
-    sh.iIap = (TUint32)iCfg->iap;
+    sh.iIapCount = 0;
+    for (TInt i = 0; i < iCfg->iapCount && i < RS_MAX_IAPS; i++)
+        sh.iIaps[sh.iIapCount++] = (TUint32)iCfg->iaps[i];
+    // a sync the timer started never puts up the access point list: nobody
+    // may be looking, and the phone would wait there until someone is
+    sh.iQuiet = iTimer ? 1 : 0;
     iWorker->StartL(aJob);
     iSamples = 0;
     iStopping = 0;
@@ -576,7 +605,21 @@ void CRsAppUi::Poll()
             l2.Copy(_L("Receiving "));
         else if (p.iDirection == RS_DIR_PUSH)
             l2.Copy(_L("Sending "));
-        if (p.iDirection != RS_DIR_NONE)
+        if (p.iPhase == RS_PHASE_FIND)
+            {
+            // the saved address did not answer: looking on this network
+            l2.Copy(_L("Looking for "));
+            TBuf<40> who;
+            if (!iCfg->serverName.Empty())
+                ToU(iCfg->serverName, who);
+            else
+                who.Copy(_L("the server"));
+            l2.Append(who.Left(40));
+            l2.Append(_L(" on this network..."));
+            }
+        else if (p.iPhase == RS_PHASE_RECONNECT && p.iDirection == RS_DIR_NONE)
+            l2.Copy(_L("Connection dropped, picking up where it stopped..."));
+        else if (p.iDirection != RS_DIR_NONE)
             l2.Append(p.iFile.Left(l2.MaxLength() - l2.Length()));
         else
             l2.Copy(_L("Connecting and comparing..."));
@@ -644,11 +687,22 @@ void CRsAppUi::WorkerDoneL()
     {
     iPoll->Cancel();
     TRsShared& sh = iWorker->Shared();
-    if (sh.iIapUsed && (TInt)sh.iIapUsed != iCfg->iap)
+    TBool save = EFalse;
+    if (sh.iIapUsed && iCfg->UseIap((TInt)sh.iIapUsed))
+        save = ETrue;
+    if (sh.iMoved && sh.iHost[0] && sh.iPort > 0)
         {
-        iCfg->iap = (TInt)sh.iIapUsed;
-        SaveCfg();
+        // found again at a new address (new Wi-Fi, hotspot, router gave the
+        // Android phone another address): the next sync goes straight there
+        RsStr m("server moved to ");
+        m.Add(sh.iHost).AddC(':').AddInt(sh.iPort);
+        Log(m.c());
+        iCfg->server = sh.iHost;
+        iCfg->port = sh.iPort;
+        save = ETrue;
         }
+    if (save)
+        SaveCfg();
     if (sh.iLeave != KErrNone)
         {
         RsStr m("worker stopped with error ");
@@ -1150,7 +1204,7 @@ void CRsAppUi::RefreshPageL()
         iPage->AddAction(ERsCmdScanQr, _L("Scan QR to pair"), KNullDesC);
         iPage->AddAction(ERsCmdFind, _L("Find computer on Wi-Fi"), KNullDesC);
         iPage->AddAction(ERsCmdTest, _L("Test connection"), KNullDesC);
-        iPage->AddAction(ERsCmdForgetAp, _L("Forget access point"), KNullDesC);
+        iPage->AddAction(ERsCmdForgetAp, _L("Forget saved Wi-Fi networks"), KNullDesC);
         iPage->AddSection(_L("Computer"));
         iPage->AddField(ERsSetServer, _L("Computer address (IP or name)"), l.iServer);
         TBuf<12> port;
@@ -1598,9 +1652,9 @@ void CRsAppUi::HandleCommandL(TInt aCommand)
                 ForgetHistoryL();
             break;
         case ERsCmdForgetAp:
-            iCfg->iap = 0;
+            iCfg->ForgetIaps();
             SaveCfg();
-            InfoL(_L("The next sync asks for the access point"));
+            InfoL(_L("Forgot the saved Wi-Fi networks. The next sync asks for one."));
             break;
         case ERsCmdLog:
             ShowLogL();

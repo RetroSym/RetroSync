@@ -85,7 +85,7 @@ RESOURCE MENU_PANE r_rs_pairing_menu
         MENU_ITEM { command = ERsCmdChange; txt = "Change"; },
         MENU_ITEM { command = ERsCmdFind; txt = "Find computer on Wi-Fi"; },
         MENU_ITEM { command = ERsCmdTest; txt = "Test connection"; },
-        MENU_ITEM { command = ERsCmdForgetAp; txt = "Forget access point"; },
+        MENU_ITEM { command = ERsCmdForgetAp; txt = "Forget saved Wi-Fi networks"; },
         MENU_ITEM { command = ERsCmdBack; txt = "Back"; }
         };
     }

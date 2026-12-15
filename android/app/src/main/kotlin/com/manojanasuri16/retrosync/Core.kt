@@ -2,6 +2,7 @@ package com.manojanasuri16.retrosync
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.manojanasuri16.retrosync.engine.LanAddr
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -13,7 +14,8 @@ data class UiState(
     val serving: Boolean = false,          // sockets are actually open
     val pausedReason: String? = null,      // why serving is paused
     val error: String? = null,
-    val ip: String = "",
+    val ip: String = "",                   // the address in the pairing QR
+    val addrs: List<LanAddr> = emptyList(), // every local address phones can reach, ip first
     val port: Int = 8388,
     val lastActivity: String = "No sync yet",
     val syncCounter: Int = 0,

@@ -2,6 +2,30 @@
 
 The server side of RetroSync on an Android phone. Your Nokia N79, N82 and other S60 phones sync photos, videos and folders **directly** with this Android phone over the same Wi-Fi. No computer and no Syncthing needed. It speaks the same RS/1 protocol as `pc/retrosyncd.py` ([protocol/PROTOCOL.md](../protocol/PROTOCOL.md)), so the Nokia app is unchanged.
 
+
+## 1.1.0: new look
+
+- The RetroSync palette everywhere (no wallpaper colours): near-black ground,
+  grey cards, cyan for the main action, the same as the Nokia app.
+- The status card lists every address phones can use, each with a Wi-Fi /
+  Hotspot chip, then "Pair a Nokia" and "Stop serving".
+- Folders show their direction as a tinted icon; "Activity" is "Latest".
+- The pairing screen lets you pick which address goes in the QR code (Wi-Fi
+  or hotspot) and shows the three steps on the Nokia.
+
+## 1.1.0: any network
+
+- "Only on Wi-Fi or hotspot" (was "On Wi-Fi") now counts this phone's own
+  hotspot as a local network. Before, the server paused with "waiting for
+  Wi-Fi" when the Nokia was on this phone's hotspot and mobile data was on.
+- The QR code and the status card use the Wi-Fi address first, then the
+  hotspot, then USB/Ethernet; mobile data and VPN addresses are never shown.
+  Other addresses are listed under the QR code.
+- Switching the hotspot on or off, joining another Wi-Fi or getting a new
+  address updates the screen and the QR within seconds (20 s at most). The
+  server keeps listening on every address, so a sync in progress is not cut.
+- The rules are in `engine/.../LanAddrs.kt`, tested in `LanAddrsTest`.
+
 ## Use it
 
 1. Install `dist/RetroSync.apk` (Android 7.0 or newer).

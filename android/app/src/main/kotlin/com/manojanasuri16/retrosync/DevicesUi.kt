@@ -83,7 +83,7 @@ fun DevicesScreen(st: UiState, onBack: () -> Unit, onDevice: (String) -> Unit, o
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 96.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Pill("Add device (QR)", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.fillMaxWidth(), onClick = onAdd) }
+            item { Pill("Pair a Nokia", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Modifier.fillMaxWidth(), onClick = onAdd) }
             if (devs.isEmpty()) item { Text("No devices yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(devs, key = { it.id }) { d ->
                 Card(Modifier.pressable { onDevice(d.id) }) {

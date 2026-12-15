@@ -1,5 +1,7 @@
 // RetroSync native: card dialog with verb buttons, see rscard.h.
 #include "rscard.h"
+#include "rstheme.h"
+#include "rsdraw.h"
 
 #include <aknutils.h>
 #include <avkon.hrh>
@@ -7,7 +9,7 @@
 static const TInt KM = 6;
 static const TInt KPad = 8;
 
-static TRgb Accent() { return TRgb(0x22, 0xC3, 0xEE); }
+static TRgb Accent() { return RsTheme::Accent(); }
 
 CRsCardDialog* CRsCardDialog::NewL(const TRect& aRect, const TDesC& aTitle, const TDesC& aBody,
                                    const TDesC& aYes, const TDesC& aNo)
@@ -90,23 +92,22 @@ void CRsCardDialog::Draw(const TRect& aRect) const
     CWindowGc& gc = SystemGc();
     gc.SetPenStyle(CGraphicsContext::ENullPen);
     gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    gc.SetBrushColor(TRgb(0x00, 0x00, 0x00));
+    gc.SetBrushColor(RsTheme::Bg());
     gc.DrawRect(aRect);
     TRect card, yes, no;
     TInt ty;
     Layout(card, yes, no, ty);
-    gc.SetBrushColor(TRgb(0x0D, 0x14, 0x18));
-    gc.SetPenStyle(CGraphicsContext::ESolidPen);
-    gc.SetPenColor(TRgb(0x24, 0x32, 0x38));
-    gc.DrawRoundRect(card, TSize(8, 8));
+    RsDraw::FrameRound(gc, card, RsTheme::KCardRadius, 1, RsTheme::Border(), RsTheme::Card(),
+                       RsTheme::Bg());
     gc.SetBrushStyle(CGraphicsContext::ENullBrush);
-    gc.SetPenColor(TRgb(0xEA, 0xF6, 0xFB));
+    gc.SetPenStyle(CGraphicsContext::ESolidPen);
+    gc.SetPenColor(RsTheme::Ink());
     gc.UseFont(iBig);
     TBuf<80> t(iTitle->Left(80));
     AknTextUtils::ClipToFit(t, *iBig, card.Width() - 2 * KPad);
     gc.DrawText(t, TPoint(card.iTl.iX + KPad, card.iTl.iY + KPad + iBig->AscentInPixels()));
     gc.DiscardFont();
-    gc.SetPenColor(TRgb(0xC8, 0xD6, 0xDC));
+    gc.SetPenColor(RsTheme::Muted());
     gc.UseFont(iSmall);
     TInt y = ty;
     for (TInt i = 0; i < iLines->Count() && y + iSmall->HeightInPixels() < yes.iTl.iY; i++)
@@ -119,17 +120,21 @@ void CRsCardDialog::Draw(const TRect& aRect) const
         {
         TRect r = b == 0 ? yes : no;
         TBool sel = iFocus == b;
-        gc.SetPenStyle(CGraphicsContext::ESolidPen);
-        gc.SetPenSize(TSize(sel ? 3 : 1, sel ? 3 : 1));
-        gc.SetPenColor(sel ? TRgb(0xFF, 0xFF, 0xFF) : TRgb(0x3A, 0x4A, 0x52));
-        gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-        gc.SetBrushColor(b == 0 ? Accent() : TRgb(0x0D, 0x14, 0x18));
-        gc.DrawRoundRect(r, TSize(8, 8));
-        gc.SetPenSize(TSize(1, 1));
+        // Yes filled cyan, No outlined; the focused one outlined in white
+        TRgb fill = b == 0 ? Accent() : RsTheme::Card();
+        if (sel)
+            RsDraw::FrameRound(gc, r, RsTheme::KButtonRadius, 2, RsTheme::White(), fill,
+                               RsTheme::Card());
+        else if (b == 0)
+            RsDraw::FillRound(gc, r, RsTheme::KButtonRadius, fill, RsTheme::Card());
+        else
+            RsDraw::FrameRound(gc, r, RsTheme::KButtonRadius, 1, RsTheme::Border(), fill,
+                               RsTheme::Card());
         TBuf<40> v(b == 0 ? iYes->Left(40) : iNo->Left(40));
         AknTextUtils::ClipToFit(v, *iBold, r.Width() - 2 * KPad);
         gc.UseFont(iBold);
-        gc.SetPenColor(b == 0 ? TRgb(0x00, 0x16, 0x1D) : TRgb(0xEA, 0xF6, 0xFB));
+        gc.SetPenStyle(CGraphicsContext::ESolidPen);
+        gc.SetPenColor(b == 0 ? RsTheme::OnAccent() : RsTheme::Ink());
         gc.SetBrushStyle(CGraphicsContext::ENullBrush);
         TInt tw = iBold->TextWidthInPixels(v);
         gc.DrawText(v, TPoint(r.iTl.iX + (r.Width() - tw) / 2,

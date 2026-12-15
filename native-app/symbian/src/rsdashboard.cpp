@@ -1,6 +1,8 @@
-// RetroSync native: the main screen, drawn by hand. Plain filled shapes and
-// one font family: a full repaint of a 240x320 screen takes a few ms on the
-// N79/N82, so every key press is answered with an immediate redraw.
+// RetroSync native: the main screen, drawn by hand as a clean list (1.1).
+// Straight shapes are plain rects; anything round (dots, bars, icons, button
+// corners) is drawn by rsdraw.cpp with smooth edges. One font family, sizes
+// from the phone's layout, spacing from the screen width, so the same code
+// fits the 808 (360x640) and the N79/N82 (240x320).
 #include "rsdashboard.h"
 
 #include <aknutils.h>
@@ -9,44 +11,35 @@
 #include <eikenv.h>
 #include "rs_engine.h"
 #include "rsworker.h"
+#include "rstheme.h"
+#include "rsdraw.h"
 
-// one spacing grid: 2 / 4 / 6 / 8 px
-static const TInt KMargin = 6;
-static const TInt KPad = 8;
-static const TInt KIcon = 24;
+using namespace RsTheme;
 
-static TRgb Bg()       { return TRgb(0x00, 0x00, 0x00); }
-static TRgb Card()     { return TRgb(0x0D, 0x14, 0x18); }
-static TRgb Shadow()   { return TRgb(0x00, 0x00, 0x00); }
-static TRgb Border()   { return TRgb(0x2A, 0x3A, 0x42); }
-static TRgb Ink()      { return TRgb(0xEA, 0xF6, 0xFB); }
-static TRgb Muted()    { return TRgb(0x85, 0xA0, 0xAD); }
-static TRgb Accent()   { return TRgb(0x22, 0xC3, 0xEE); }
-static TRgb Selected() { return TRgb(0x14, 0x2A, 0x33); }
-static TRgb Track()    { return TRgb(0x24, 0x32, 0x38); }
-static TRgb Green()    { return TRgb(0x34, 0xC7, 0x59); }
-static TRgb Amber()    { return TRgb(0xE0, 0x9A, 0x20); }
-static TRgb Red()      { return TRgb(0xFF, 0x6F, 0x61); }
-static TRgb Grey()     { return TRgb(0x8A, 0x8A, 0x8A); }
-static TRgb White()    { return TRgb(0xFF, 0xFF, 0xFF); }
+static TInt Scale(TInt aWidth, TInt aAt360, TInt aMin)
+    {
+    TInt v = aWidth * aAt360 / 360;
+    return v < aMin ? aMin : v;
+    }
 
 static TRgb KindColor(TInt aKind)
     {
     switch (aKind)
         {
         case ERsCardOk: return Green();
-        case ERsCardWarn: return Amber();
+        case ERsCardWarn: return RsTheme::Warn();
         case ERsCardError: return Red();
         default: return Accent();
         }
     }
 
+// folder direction: two-way cyan, phone to computer green, computer to phone violet
 static TRgb ModeColor(TInt aMode)
     {
     if (aMode == RS_SENDONLY)
-        return TRgb(0x0E, 0x93, 0x9F);
+        return Green();
     if (aMode == RS_RECEIVEONLY)
-        return TRgb(0x76, 0x58, 0xCF);
+        return Violet();
     return Accent();
     }
 
@@ -60,9 +53,10 @@ CRsDashboard* CRsDashboard::NewL(const TRect& aRect, MRsDashObserver& aObserver)
     }
 
 CRsDashboard::CRsDashboard(MRsDashObserver& aObserver)
-    : iObserver(aObserver), iFocus(0), iTop(0), iRowsTop(0), iCardBottom(0),
-      iRingDone(0), iRingTotal(0), iRingMille(0), iWizard(0), iHitN(0), iGridTop(0),
-      iGridBottom(0), iPenHit(-1), iPenY(0), iDragged(EFalse), iVisibleRows(4),
+    : iObserver(aObserver), iFocus(0), iTop(0),
+      iRingDone(0), iRingTotal(0), iRingMille(0), iWizard(0), iHitN(0), iListTop(0),
+      iListBottom(0), iPenHit(-1), iPenY(0), iDragged(EFalse), iVisibleRows(4),
+      iSide(10), iIcon(16), iVPad(8), iTextX(40),
       iKind(ERsCardIdle), iProgress(-1), iTicks(0)
     {
     }
@@ -104,8 +98,20 @@ void CRsDashboard::MakeBufferL()
     User::LeaveIfError(iDev->CreateContext(iGc));
     }
 
+// spacing from the screen width: 16 px sides, 24 px icons, 12 px row
+// padding at 360 px wide (808), less on a 240 px screen (N79/N82)
+void CRsDashboard::Metrics()
+    {
+    TInt w = Size().iWidth;
+    iSide = Scale(w, 16, 8);
+    iIcon = Scale(w, 24, 16) & ~1;
+    iVPad = Scale(w, 12, 6);
+    iTextX = iSide + iIcon + Scale(w, 14, 8);
+    }
+
 void CRsDashboard::SizeChanged()
     {
+    Metrics();
     TRAPD(err, MakeBufferL());
     if (err != KErrNone)
         {
@@ -132,10 +138,16 @@ void CRsDashboard::SetCard(TInt aKind, const TDesC& aTitle, const TDesC& aLine2,
     iKind = aKind;
     iRingTotal = 0;
     iWizard = 0;
+    iStatus.Zero();
     iTitle.Copy(aTitle.Left(iTitle.MaxLength()));
     iLine2.Copy(aLine2.Left(iLine2.MaxLength()));
     iLine3.Copy(aLine3.Left(iLine3.MaxLength()));
     iProgress = aProgress;
+    }
+
+void CRsDashboard::SetStatus(const TDesC& aStatus)
+    {
+    iStatus.Copy(aStatus.Left(iStatus.MaxLength()));
     }
 
 void CRsDashboard::SetRowsL(const CArrayFix<TRsRow>& aRows)
@@ -189,140 +201,50 @@ TInt CRsDashboard::HitTest(const TPoint& aAt) const
     return -1;
     }
 
-TInt CRsDashboard::RowHeight() const
+void CRsDashboard::Text(CFbsBitGc& gc, const CFont* aFont, const TDesC& aText, TInt aX,
+                        TInt aBaseline, TInt aMaxWidth, TRgb aColor)
     {
-    return iBold->HeightInPixels() + 2 * iSmall->HeightInPixels() + 3 * KPad;
+    TBuf<160> t;
+    t.Copy(aText.Left(t.MaxLength()));
+    if (aMaxWidth > 0)
+        AknTextUtils::ClipToFit(t, *aFont, aMaxWidth);
+    gc.UseFont(aFont);
+    gc.SetPenStyle(CGraphicsContext::ESolidPen);
+    gc.SetPenColor(aColor);
+    gc.SetBrushStyle(CGraphicsContext::ENullBrush);
+    gc.DrawText(t, TPoint(aX, aBaseline));
+    gc.DiscardFont();
     }
 
-void CRsDashboard::KeepVisible()
-    {
-    TInt n = iRows->Count();
-    TInt row;
-    if (iFocus >= 1 && iFocus <= n)
-        row = (iFocus - 1) / 2;
-    else if (iFocus == n + 1)
-        row = (n + 1) / 2;
-    else
-        return;
-    if (iVisibleRows < 1)
-        iVisibleRows = 1;
-    if (row < iTop)
-        iTop = row;
-    if (row >= iTop + iVisibleRows)
-        iTop = row - iVisibleRows + 1;
-    }
 
-void CRsDashboard::Move(TInt aDx, TInt aDy)
+static TRgb StateColor(TInt aState)
     {
-    TInt n = iRows->Count();
-    TInt f = iFocus;
-    TInt col = (f - 1) % 2;
-    if (f == 0)
+    switch (aState)
         {
-        if (aDy > 0)
-            f = n > 0 ? 1 : n + 1;
-        }
-    else if (f <= n)
-        {
-        if (aDx < 0 && col == 1)
-            f--;
-        else if (aDx > 0 && col == 0 && f + 1 <= n)
-            f++;
-        else if (aDy < 0)
-            f = f - 2 >= 1 ? f - 2 : 0;
-        else if (aDy > 0)
-            f = f + 2 <= n ? f + 2 : n + 1;
-        }
-    else if (f == n + 1)
-        {
-        if (aDy < 0)
-            f = n > 0 ? n : 0;
-        else if (aDy > 0)
-            f = n + 2;
-        }
-    else if (aDy < 0)
-        f = n + 1;
-    if (iWizard)
-        f = 0;
-    if (f != iFocus)
-        {
-        iFocus = f;
-        KeepVisible();
-        Render();
-        DrawNow();
+        case ERsResOk: return Green();
+        case ERsResWarn: return RsTheme::Warn();
+        case ERsResFail: return Red();
+        case -1: return Accent();
+        default: return Grey();
         }
     }
 
-TKeyResponse CRsDashboard::OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType)
+// the word at the right of a folder row; empty before its first sync
+static const TDesC& StateWord(TInt aState)
     {
-    if (aType != EEventKey)
-        return EKeyWasNotConsumed;
-    switch (aKeyEvent.iCode)
+    _LIT(KDone, "Done");
+    _LIT(KCheck, "Check");
+    _LIT(KFailed, "Failed");
+    _LIT(KStopped, "Stopped");
+    _LIT(KSyncing, "Syncing");
+    switch (aState)
         {
-        case EKeyUpArrow:
-            Move(0, -1);
-            return EKeyWasConsumed;
-        case EKeyDownArrow:
-            Move(0, 1);
-            return EKeyWasConsumed;
-        case EKeyLeftArrow:
-            Move(-1, 0);
-            return EKeyWasConsumed;
-        case EKeyRightArrow:
-            Move(1, 0);
-            return EKeyWasConsumed;
-        case EKeyDevice3:
-        case EKeyEnter:
-            iObserver.DashActivateL(iFocus);
-            return EKeyWasConsumed;
-        default:
-            break;
-        }
-    return EKeyWasNotConsumed;
-    }
-
-// Tap: highlight; tap on the highlighted item: the same as OK (the card and
-// the buttons are one tap, since they start focused or are buttons). Drag
-// scrolls the folder tiles.
-void CRsDashboard::HandlePointerEventL(const TPointerEvent& aEvent)
-    {
-    TPoint at = aEvent.iPosition;
-    TInt rowH = RowHeight();
-    if (aEvent.iType == TPointerEvent::EButton1Down)
-        {
-        iPenHit = HitTest(at);
-        iPenY = at.iY;
-        iDragged = EFalse;
-        }
-    else if (aEvent.iType == TPointerEvent::EDrag)
-        {
-        TInt steps = (iPenY - at.iY) / rowH;
-        if (!steps || at.iY < iGridTop || at.iY > iGridBottom)
-            return;
-        iPenY -= steps * rowH;
-        iDragged = ETrue;
-        TInt maxTop = Max(0, (iRows->Count() + 1) / 2 + 1 - iVisibleRows);
-        TInt top = Max(0, Min(maxTop, iTop + steps));
-        if (top == iTop)
-            return;
-        iTop = top;
-        Render();
-        DrawNow();
-        }
-    else if (aEvent.iType == TPointerEvent::EButton1Up)
-        {
-        TInt hit = HitTest(at);
-        if (iDragged || hit < 0 || hit != iPenHit)
-            return;
-        if (hit == iFocus || hit == 0 || hit == BarIndex() || hit == AddIndex())
-            {
-            iFocus = hit;
-            iObserver.DashActivateL(hit);
-            return;
-            }
-        SetFocusIndex(hit);
-        Render();
-        DrawNow();
+        case ERsResOk: return KDone;
+        case ERsResWarn: return KCheck;
+        case ERsResFail: return KFailed;
+        case ERsResStopped: return KStopped;
+        case -1: return KSyncing;
+        default: return KNullDesC;
         }
     }
 
@@ -353,227 +275,421 @@ void CRsDashboard::Draw(const TRect& aRect) const
         }
     }
 
-void CRsDashboard::Text(CFbsBitGc& gc, const CFont* aFont, const TDesC& aText, TInt aX,
-                        TInt aBaseline, TInt aMaxWidth, TRgb aColor)
+// one folder row: padding, name, one line under it, padding
+TInt CRsDashboard::ItemHeight() const
     {
-    TBuf<160> t;
-    t.Copy(aText.Left(t.MaxLength()));
-    if (aMaxWidth > 0)
-        AknTextUtils::ClipToFit(t, *aFont, aMaxWidth);
-    gc.UseFont(aFont);
-    gc.SetPenStyle(CGraphicsContext::ESolidPen);
-    gc.SetPenColor(aColor);
-    gc.SetBrushStyle(CGraphicsContext::ENullBrush);
-    gc.DrawText(t, TPoint(aX, aBaseline));
-    gc.DiscardFont();
+    return iVPad + iBold->HeightInPixels() + 2 + iSmall->HeightInPixels() + iVPad;
     }
 
-static TRgb StateColor(TInt aState)
+// the list scrolls by whole rows; item k is folder k + 1, item n is Add folder
+void CRsDashboard::KeepVisible()
     {
-    switch (aState)
+    TInt n = iRows->Count();
+    if (iVisibleRows < 1)
+        iVisibleRows = 1;
+    TInt maxTop = n + 1 - iVisibleRows;
+    if (maxTop < 0)
+        maxTop = 0;
+    if (iFocus >= 1 && iFocus <= n + 1)
         {
-        case ERsResOk: return Green();
-        case ERsResWarn: return Amber();
-        case ERsResFail: return Red();
-        case -1: return Accent();
-        default: return Grey();
+        TInt item = iFocus - 1;
+        if (item < iTop)
+            iTop = item;
+        if (item >= iTop + iVisibleRows)
+            iTop = item - iVisibleRows + 1;
+        }
+    if (iTop > maxTop)
+        iTop = maxTop;
+    if (iTop < 0)
+        iTop = 0;
+    }
+
+// Screen order, top to bottom. Idle: header, Sync all now, folders, Add
+// folder. Syncing: header, folders, Add folder, Stop (pinned at the bottom,
+// away from where OK rests).
+TInt CRsDashboard::OrderPos(TInt aFocus) const
+    {
+    TInt n = iRows->Count();
+    if (aFocus <= 0)
+        return 0;
+    if (iKind == ERsCardBusy)
+        return aFocus;
+    if (aFocus == n + 2)
+        return 1;
+    return aFocus + 1;
+    }
+
+TInt CRsDashboard::OrderAt(TInt aPos) const
+    {
+    TInt n = iRows->Count();
+    if (aPos <= 0)
+        return 0;
+    if (iKind == ERsCardBusy)
+        return aPos;
+    if (aPos == 1)
+        return n + 2;
+    return aPos - 1;
+    }
+
+void CRsDashboard::Move(TInt aDir)
+    {
+    if (iWizard)
+        return;
+    TInt last = iRows->Count() + 2;
+    TInt p = OrderPos(iFocus) + aDir;
+    if (p < 0 || p > last)
+        return;
+    iFocus = OrderAt(p);
+    KeepVisible();
+    Render();
+    DrawNow();
+    }
+
+TKeyResponse CRsDashboard::OfferKeyEventL(const TKeyEvent& aKeyEvent, TEventCode aType)
+    {
+    if (aType != EEventKey)
+        return EKeyWasNotConsumed;
+    switch (aKeyEvent.iCode)
+        {
+        case EKeyUpArrow:
+            Move(-1);
+            return EKeyWasConsumed;
+        case EKeyDownArrow:
+            Move(1);
+            return EKeyWasConsumed;
+        case EKeyLeftArrow:
+        case EKeyRightArrow:
+            return EKeyWasConsumed;     // one column: nothing to the side
+        case EKeyDevice3:
+        case EKeyEnter:
+            iObserver.DashActivateL(iFocus);
+            return EKeyWasConsumed;
+        default:
+            break;
+        }
+    return EKeyWasNotConsumed;
+    }
+
+// Tap: highlight; tap on the highlighted row: the same as OK (the header and
+// the action rows act on the first tap). Drag scrolls the list a row at a time.
+void CRsDashboard::HandlePointerEventL(const TPointerEvent& aEvent)
+    {
+    TPoint at = aEvent.iPosition;
+    TInt rowH = ItemHeight();
+    if (aEvent.iType == TPointerEvent::EButton1Down)
+        {
+        iPenHit = HitTest(at);
+        iPenY = at.iY;
+        iDragged = EFalse;
+        }
+    else if (aEvent.iType == TPointerEvent::EDrag)
+        {
+        if (at.iY < iListTop || at.iY > iListBottom || rowH <= 0)
+            return;
+        TInt steps = (iPenY - at.iY) / rowH;
+        if (!steps)
+            return;
+        iPenY -= steps * rowH;
+        iDragged = ETrue;
+        TInt maxTop = Max(0, iRows->Count() + 1 - iVisibleRows);
+        TInt top = Max(0, Min(maxTop, iTop + steps));
+        if (top == iTop)
+            return;
+        iTop = top;
+        Render();
+        DrawNow();
+        }
+    else if (aEvent.iType == TPointerEvent::EButton1Up)
+        {
+        TInt hit = HitTest(at);
+        if (iDragged || hit < 0 || hit != iPenHit)
+            return;
+        if (hit == iFocus || hit == 0 || hit == BarIndex() || hit == AddIndex())
+            {
+            iFocus = hit;
+            iObserver.DashActivateL(hit);
+            return;
+            }
+        SetFocusIndex(hit);
+        Render();
+        DrawNow();
         }
     }
 
-void CRsDashboard::DrawButton(CFbsBitGc& gc, const TRect& aRect, const TDesC& aText,
-                              TBool aSel, TBool aStop)
+
+// the short word for a folder's direction, first on its second line
+static const TDesC& ModeShort(TInt aMode)
     {
-    TRgb col = aStop ? Red() : Accent();
+    _LIT(KTwo, "Two-way");
+    _LIT(KBackup, "Backup");
+    _LIT(KToPhone, "To phone");
+    if (aMode == RS_SENDONLY)
+        return KBackup;
+    if (aMode == RS_RECEIVEONLY)
+        return KToPhone;
+    return KTwo;
+    }
+
+static RsDraw::TGlyph ModeGlyph(TInt aMode)
+    {
+    if (aMode == RS_SENDONLY)
+        return RsDraw::EGlyphUp;
+    if (aMode == RS_RECEIVEONLY)
+        return RsDraw::EGlyphDown;
+    return RsDraw::EGlyphTwoWay;
+    }
+
+void CRsDashboard::DrawHairline(CFbsBitGc& gc, TInt aY)
+    {
     gc.SetPenStyle(CGraphicsContext::ENullPen);
     gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    gc.SetBrushColor(aStop ? Card() : col);
-    if (aSel || aStop)
-        {
-        gc.SetPenStyle(CGraphicsContext::ESolidPen);
-        gc.SetPenSize(TSize(aSel ? 3 : 2, aSel ? 3 : 2));
-        gc.SetPenColor(aSel ? White() : col);
-        }
-    gc.DrawRoundRect(aRect, TSize(8, 8));
-    gc.SetPenSize(TSize(1, 1));
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    TBuf<60> t;
-    t.Copy(aText.Left(t.MaxLength()));
-    AknTextUtils::ClipToFit(t, *iBold, aRect.Width() - 2 * KPad);
-    TInt tw = iBold->TextWidthInPixels(t);
-    TInt x = aRect.iTl.iX + (aRect.Width() - tw) / 2;
-    TInt base = aRect.iTl.iY + (aRect.Height() - iBold->HeightInPixels()) / 2 +
-                iBold->AscentInPixels();
-    Text(gc, iBold, t, x, base, 0, aStop ? Red() : TRgb(0x00, 0x16, 0x1D));
+    gc.SetBrushColor(Hairline());
+    gc.DrawRect(TRect(0, aY, Size().iWidth, aY + 1));
     }
 
-void CRsDashboard::DrawRing(CFbsBitGc& gc, TInt& aY)
+// a thin track with round ends and its fill; aProgress 0..1000, or below 0
+// for a short segment sweeping to and fro while the size is unknown
+void CRsDashboard::DrawBar(CFbsBitGc& gc, const TRect& aBar, TRgb aColor, TRgb aUnder,
+                           TInt aProgress)
+    {
+    TInt r = aBar.Height() / 2;
+    RsDraw::FillRound(gc, aBar, r, Raised(), aUnder);
+    TInt bw = aBar.Width();
+    TRect fill;
+    if (aProgress >= 0)
+        {
+        TInt fw = bw * (aProgress > 1000 ? 1000 : aProgress) / 1000;
+        if (fw <= 0)
+            return;
+        if (fw < 2 * r)
+            fw = 2 * r;
+        fill = TRect(aBar.iTl.iX, aBar.iTl.iY, aBar.iTl.iX + fw, aBar.iBr.iY);
+        }
+    else
+        {
+        TInt seg = bw / 4;
+        TInt phase = iTicks % 16;
+        TInt pos = phase < 8 ? phase : 16 - phase;
+        TInt sx = aBar.iTl.iX + (bw - seg) * pos / 8;
+        fill = TRect(sx, aBar.iTl.iY, sx + seg, aBar.iBr.iY);
+        }
+    RsDraw::FillRound(gc, fill, r, aColor, aUnder);
+    }
+
+// One row of the list: icon, name, a line under it, a word at the right.
+// Selected: a lit background with the cyan bar on its left edge.
+void CRsDashboard::DrawRow(CFbsBitGc& gc, const TRect& aRect, TInt aGlyph, TRgb aGlyphColor,
+                           const TDesC& aName, TRgb aNameColor, const TDesC& aSub,
+                           TRgb aSubColor, const TDesC& aWord, TRgb aWordColor, TBool aSel)
+    {
+    TRgb under = aSel ? Selected() : Bg();
+    gc.SetPenStyle(CGraphicsContext::ENullPen);
+    gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+    if (aSel)
+        {
+        gc.SetBrushColor(Selected());
+        gc.DrawRect(aRect);
+        gc.SetBrushColor(Accent());
+        gc.DrawRect(TRect(aRect.iTl.iX, aRect.iTl.iY, aRect.iTl.iX + KBarWidth, aRect.iBr.iY));
+        }
+    TInt top = aRect.iTl.iY;
+    TInt h = aRect.Height();
+    RsDraw::Glyph(gc, (RsDraw::TGlyph)aGlyph,
+                  TPoint(aRect.iTl.iX + iSide, top + (h - iIcon) / 2), iIcon, aGlyphColor, under);
+    TInt right = aRect.iBr.iX - iSide;
+    if (aWord.Length())
+        {
+        TInt ww = iSmall->TextWidthInPixels(aWord);
+        TInt wy = top + (h - iSmall->HeightInPixels()) / 2 + iSmall->AscentInPixels();
+        Text(gc, iSmall, aWord, right - ww, wy, 0, aWordColor);
+        right -= ww + iSide / 2;
+        }
+    TInt x = aRect.iTl.iX + iTextX;
+    TInt tw = right - x;
+    TInt bH = iBold->HeightInPixels();
+    if (aSub.Length())
+        {
+        TInt y = top + (h - bH - 2 - iSmall->HeightInPixels()) / 2;
+        Text(gc, iBold, aName, x, y + iBold->AscentInPixels(), tw, aNameColor);
+        y += bH + 2;
+        Text(gc, iSmall, aSub, x, y + iSmall->AscentInPixels(), tw, aSubColor);
+        }
+    else
+        Text(gc, iBold, aName, x, top + (h - bH) / 2 + iBold->AscentInPixels(), tw, aNameColor);
+    }
+
+// "Two-way · 12 sent · 14:02", the state word at the right
+void CRsDashboard::DrawFolder(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel)
+    {
+    TBuf<140> sub(ModeShort(aRow.iMode));
+    if (aRow.iSub.Length())
+        {
+        sub.Append(_L(" \x00B7 "));
+        sub.Append(aRow.iSub.Left(sub.MaxLength() - sub.Length()));
+        }
+    DrawRow(gc, aRect, ModeGlyph(aRow.iMode), ModeColor(aRow.iMode), aRow.iName, Ink(), sub,
+            aRow.iState == ERsResFail ? Red() : Muted(), StateWord(aRow.iState),
+            StateColor(aRow.iState), aSel);
+    if (aRow.iState == -1)
+        {
+        // this folder is moving now: a sweep under its text (the header has the figure)
+        TInt x = aRect.iTl.iX + iTextX;
+        DrawBar(gc, TRect(x, aRect.iBr.iY - 6, aRect.iBr.iX - iSide, aRect.iBr.iY - 3), Accent(),
+                aSel ? Selected() : Bg(), -2);
+        }
+    }
+
+// The header: the computer and how it is, or the sync now under way.
+//   idle:    Pixel 7                     busy: o Folder 2 of 3 · 45%
+//            o Ready · 192.168.1.23            Syncing Camera
+//            (last result)                     IMG_2041.jpg
+//                                              ======-------
+//                                              1.2 MB of 3 MB  210 KB/s
+void CRsDashboard::DrawHeader(CFbsBitGc& gc, TInt& aY)
     {
     TSize s = Size();
-    TInt d = Min(s.iWidth * 5 / 10, s.iHeight * 32 / 100);
-    TInt cx = s.iWidth / 2;
-    TInt top = aY + KPad;
-    TRect box(TPoint(cx - d / 2, top), TSize(d, d));
-    TInt thick = Max(8, d / 9);
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    gc.SetBrushColor(Track());
-    gc.DrawEllipse(box);
-    TInt permille = iRingTotal > 0 ? (iRingDone * 1000 + iRingMille) / iRingTotal : 0;
-    if (permille > 1000)
-        permille = 1000;
-    gc.SetBrushColor(Accent());
-    if (permille >= 1000)
-        gc.DrawEllipse(box);
-    else if (permille > 0)
+    TBool busy = iKind == ERsCardBusy;
+    TBool sel = iFocus == 0;
+    TInt sH = iSmall->HeightInPixels();
+    TInt gH = iBig->HeightInPixels();
+    TInt dot = Max(6, sH * 2 / 5);      // dot diameter
+    TBool ring = busy && iRingTotal > 0;
+    // height first, so the selected background can go down before the text
+    TInt h = iVPad + 2 + gH + 4 + sH;
+    if (ring)
+        h += sH + 4;
+    if (iProgress != -1)
+        h += 8 + 4;
+    if (iLine3.Length())
+        h += 4 + sH;
+    h += iVPad + 2;
+    TRect box(0, aY, s.iWidth, aY + h);
+    TRgb under = sel ? Selected() : Bg();
+    if (sel)
         {
-        // DrawPie runs counter-clockwise from its first point to its second:
-        // from the end of the arc back to 12 o'clock
-        TReal ang = 6.283185307 * permille / 1000.0;
-        TReal sn = 0, cs = 0;
-        Math::Sin(sn, ang);
-        Math::Cos(cs, ang);
-        TInt r = d / 2;
-        TPoint c(box.Center());
-        TPoint end(c.iX + (TInt)(sn * r * 2), c.iY - (TInt)(cs * r * 2));
-        gc.DrawPie(box, end, TPoint(c.iX, c.iY - r * 2));
+        gc.SetPenStyle(CGraphicsContext::ENullPen);
+        gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
+        gc.SetBrushColor(Selected());
+        gc.DrawRect(box);
+        gc.SetBrushColor(Accent());
+        gc.DrawRect(TRect(0, box.iTl.iY, KBarWidth, box.iBr.iY));
         }
-    TRect inner(box);
-    inner.Shrink(thick, thick);
-    gc.SetBrushColor(Bg());
-    gc.DrawEllipse(inner);
-    TBuf<24> big;
-    TInt cur = iRingDone + 1 > iRingTotal ? iRingTotal : iRingDone + 1;
-    if (iRingTotal > 1)
-        big.Format(_L("%d / %d"), cur, iRingTotal);
-    else
-        big.Format(_L("%d%%"), Min(100, iRingMille / 10));
-    TInt tw = iBig->TextWidthInPixels(big);
-    Text(gc, iBig, big, cx - tw / 2, box.Center().iY + iBig->AscentInPixels() / 2 - 2, 0,
-         Ink());
-    if (iRingTotal > 1)
+    TInt x = iSide;
+    TInt tw = s.iWidth - 2 * iSide;
+    TInt y = aY + iVPad + 2;
+    TRgb tone = KindColor(iKind);
+    if (iKind == ERsCardIdle)
+        tone = Green();
+    if (ring)
         {
-        _LIT(KFold, "folders");
-        TInt fw = iSmall->TextWidthInPixels(KFold);
-        Text(gc, iSmall, KFold, cx - fw / 2,
-             box.Center().iY + iBig->AscentInPixels() / 2 + iSmall->HeightInPixels(), 0,
-             Muted());
+        TInt permille = (iRingDone * 1000 + iRingMille) / iRingTotal;
+        if (permille > 1000)
+            permille = 1000;
+        TBuf<48> all;
+        if (iRingTotal > 1)
+            {
+            TInt cur = iRingDone + 1 > iRingTotal ? iRingTotal : iRingDone + 1;
+            all.Format(_L("Folder %d of %d \x00B7 %d%%"), cur, iRingTotal, permille / 10);
+            }
+        else
+            all.Format(_L("%d%% done"), permille / 10);
+        RsDraw::Disc(gc, x * 8 + dot * 4, (y + sH / 2) * 8, dot * 4, Accent(), under);
+        Text(gc, iSmall, all, x + dot + 8, y + iSmall->AscentInPixels(), tw - dot - 8, Accent());
+        y += sH + 4;
         }
-    TInt y = box.iBr.iY + KPad;
-    TInt w = s.iWidth - 2 * KMargin;
-    const TDesC* lines[3] = { &iTitle, &iLine2, &iLine3 };
-    const CFont* fonts[3] = { iBold, iSmall, iSmall };
-    for (TInt i = 0; i < 3; i++)
+    Text(gc, iBig, iTitle, x, y + iBig->AscentInPixels(), tw, Ink());
+    y += gH + 4;
+    // the status line: dot, status word in its colour, then the address
+    TInt lx = x;
+    if (!busy)
         {
-        if (!lines[i]->Length())
-            continue;
-        TBuf<160> t;
-        t.Copy(lines[i]->Left(t.MaxLength()));
-        AknTextUtils::ClipToFit(t, *fonts[i], w);
-        TInt tw2 = fonts[i]->TextWidthInPixels(t);
-        Text(gc, fonts[i], t, cx - tw2 / 2, y + fonts[i]->AscentInPixels(), 0,
-             i == 0 ? Ink() : Muted());
-        y += fonts[i]->HeightInPixels() + 2;
+        RsDraw::Disc(gc, x * 8 + dot * 4, (y + sH / 2) * 8, dot * 4, tone, under);
+        lx += dot + 8;
         }
-    TRect card(KMargin, aY, KMargin + w, y);
-    Hit(card, 0);
-    aY = y + 2;
+    if (iStatus.Length() && !busy)
+        {
+        Text(gc, iSmall, iStatus, lx, y + iSmall->AscentInPixels(), x + tw - lx, tone);
+        lx += iSmall->TextWidthInPixels(iStatus);
+        if (iLine2.Length() && lx < x + tw - 16)
+            {
+            _LIT(KDot, " \x00B7 ");
+            Text(gc, iSmall, KDot, lx, y + iSmall->AscentInPixels(), 0, Muted());
+            lx += iSmall->TextWidthInPixels(KDot);
+            }
+        }
+    if (lx < x + tw - 8)
+        Text(gc, iSmall, iLine2, lx, y + iSmall->AscentInPixels(), x + tw - lx, Muted());
+    y += sH;
+    if (iProgress != -1)
+        {
+        y += 8;
+        DrawBar(gc, TRect(x, y, x + tw, y + 4), busy ? Accent() : tone, under, iProgress);
+        y += 4;
+        }
+    if (iLine3.Length())
+        {
+        y += 4;
+        Text(gc, iSmall, iLine3, x, y + iSmall->AscentInPixels(), tw, busy ? Muted() : Ink());
+        }
+    Hit(box, 0);
+    aY = box.iBr.iY;
+    DrawHairline(gc, aY);
+    aY += 1;
     }
 
+// First run: three step bars, what this step is for, one big button
 void CRsDashboard::DrawWizard(CFbsBitGc& gc, TInt& aY)
     {
     TSize s = Size();
-    TInt w = s.iWidth - 2 * KMargin;
-    TInt segW = (w - 2 * 6) / 3;
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    for (TInt i = 0; i < 3; i++)
-        {
-        gc.SetBrushColor(i < iWizard ? Accent() : Track());
-        TInt x = KMargin + i * (segW + 6);
-        gc.DrawRoundRect(TRect(x, aY + KPad, x + segW, aY + KPad + 6), TSize(3, 3));
-        }
+    TInt w = s.iWidth - 2 * iSide;
+    TInt sH = iSmall->HeightInPixels();
+    TInt y = aY + iVPad + 4;
     TBuf<24> st;
     st.Format(_L("Step %d of 3"), iWizard);
-    Text(gc, iSmall, st, KMargin + 2, aY + KPad + 6 + 4 + iSmall->AscentInPixels(), 0, Muted());
-    aY += KPad + 6 + 4 + iSmall->HeightInPixels();
-    DrawCard(gc, aY);
-    TInt bh = iBold->HeightInPixels() + 4 * KPad;
-    TRect b(KMargin, aY + KPad, KMargin + w, aY + KPad + bh);
-    DrawButton(gc, b, iWizBtn, iFocus == 0, EFalse);
-    Hit(b, 0);
+    Text(gc, iSmall, st, iSide, y + iSmall->AscentInPixels(), 0, Muted());
+    y += sH + 6;
+    TInt gap = 6;
+    TInt segW = (w - 2 * gap) / 3;
+    for (TInt i = 0; i < 3; i++)
+        {
+        TInt sx = iSide + i * (segW + gap);
+        RsDraw::FillRound(gc, TRect(sx, y, sx + segW, y + 4), 2,
+                          i < iWizard ? Accent() : Raised(), Bg());
+        }
+    y += 4 + iVPad + 6;
+    Text(gc, iBig, iTitle, iSide, y + iBig->AscentInPixels(), w, Ink());
+    y += iBig->HeightInPixels() + 6;
+    // what to do, wrapped over up to four lines
+    CArrayFixFlat<TPtrC>* lines = new CArrayFixFlat<TPtrC>(4);
+    if (lines)
+        {
+        TRAPD(err, AknTextUtils::WrapToArrayL(iLine2, w, *iSmall, *lines));
+        if (err == KErrNone)
+            {
+            for (TInt i = 0; i < lines->Count() && i < 4; i++)
+                {
+                Text(gc, iSmall, (*lines)[i], iSide, y + iSmall->AscentInPixels(), w, Muted());
+                y += sH + 2;
+                }
+            }
+        delete lines;
+        }
+    if (iLine3.Length())
+        {
+        y += 4;
+        Text(gc, iSmall, iLine3, iSide, y + iSmall->AscentInPixels(), w, Muted());
+        y += sH;
+        }
+    TInt bh = iBold->HeightInPixels() + 2 * iVPad + 4;
+    TRect b(iSide, y + iVPad + 8, iSide + w, y + iVPad + 8 + bh);
+    RsDraw::FillRound(gc, b, KButtonRadius, Accent(), Bg());
+    TBuf<40> t(iWizBtn);
+    AknTextUtils::ClipToFit(t, *iBold, b.Width() - 2 * iSide);
+    TInt tw = iBold->TextWidthInPixels(t);
+    Text(gc, iBold, t, b.iTl.iX + (b.Width() - tw) / 2,
+         b.iTl.iY + (bh - iBold->HeightInPixels()) / 2 + iBold->AscentInPixels(), 0, OnAccent());
+    Hit(TRect(TPoint(0, 0), s), 0);
     aY = b.iBr.iY;
-    }
-
-void CRsDashboard::DrawTile(CFbsBitGc& gc, const TRect& aRect, const TRsRow& aRow, TBool aSel)
-    {
-    gc.SetPenStyle(aSel ? CGraphicsContext::ESolidPen : CGraphicsContext::ENullPen);
-    gc.SetPenSize(TSize(2, 2));
-    gc.SetPenColor(Accent());
-    gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    gc.SetBrushColor(aSel ? Selected() : Card());
-    gc.DrawRoundRect(aRect, TSize(6, 6));
-    gc.SetPenSize(TSize(1, 1));
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    gc.SetBrushColor(StateColor(aRow.iState));
-    gc.DrawRect(TRect(aRect.iTl.iX + 3, aRect.iTl.iY + 6, aRect.iTl.iX + 7, aRect.iBr.iY - 6));
-    TInt x = aRect.iTl.iX + 7 + 4;
-    TInt gl = 14;                                   // direction glyph
-    TInt tw = aRect.iBr.iX - KPad / 2 - gl - 4 - x;
-    TInt y = aRect.iTl.iY + KPad / 2 + 1;
-    Text(gc, iBold, aRow.iName, x, y + iBold->AscentInPixels(), tw, Ink());
-    // glyph: up = phone to computer, down = computer to phone, both = two-way
-    gc.SetPenStyle(CGraphicsContext::ESolidPen);
-    gc.SetPenSize(TSize(2, 2));
-    gc.SetPenColor(ModeColor(aRow.iMode));
-    TInt gx = aRect.iBr.iX - KPad / 2 - gl / 2;
-    TInt gy = y + iBold->HeightInPixels() / 2;
-    if (aRow.iMode == RS_SENDONLY || aRow.iMode == RS_RECEIVEONLY)
-        {
-        TInt d = aRow.iMode == RS_SENDONLY ? -1 : 1;
-        gc.DrawLine(TPoint(gx, gy - 6 * d), TPoint(gx, gy + 6 * d));
-        gc.DrawLine(TPoint(gx, gy + 6 * d), TPoint(gx - 4, gy + 2 * d));
-        gc.DrawLine(TPoint(gx, gy + 6 * d), TPoint(gx + 4, gy + 2 * d));
-        }
-    else
-        {
-        gc.DrawLine(TPoint(gx - 6, gy - 3), TPoint(gx + 6, gy - 3));
-        gc.DrawLine(TPoint(gx + 6, gy - 3), TPoint(gx + 3, gy - 6));
-        gc.DrawLine(TPoint(gx - 6, gy + 3), TPoint(gx + 6, gy + 3));
-        gc.DrawLine(TPoint(gx - 6, gy + 3), TPoint(gx - 3, gy + 6));
-        }
-    gc.SetPenSize(TSize(1, 1));
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    y += iBold->HeightInPixels() + 2;
-    // "<time>  <result>" on two small lines
-    TInt split = aRow.iSub.Find(_L("  "));
-    TPtrC l1(aRow.iSub);
-    TPtrC l2;
-    if (split > 0)
-        {
-        l1.Set(aRow.iSub.Left(split));
-        l2.Set(aRow.iSub.Mid(split + 2));
-        }
-    TRgb c2 = Muted();
-    if (aRow.iState == ERsResFail)
-        c2 = Red();
-    else if (aRow.iState == ERsResWarn)
-        c2 = Amber();
-    TInt w2 = aRect.iBr.iX - KPad / 2 - x;
-    Text(gc, iSmall, l1, x, y + iSmall->AscentInPixels(), w2, Muted());
-    y += iSmall->HeightInPixels();
-    Text(gc, iSmall, l2, x, y + iSmall->AscentInPixels(), w2, c2);
-    if (aRow.iState == -1)
-        {
-        TRect bar(x, aRect.iBr.iY - 6, aRect.iBr.iX - KPad / 2, aRect.iBr.iY - 3);
-        gc.SetBrushColor(Track());
-        gc.DrawRect(bar);
-        gc.SetBrushColor(Accent());
-        TInt seg = bar.Width() / 4;
-        TInt pos = iTicks % 16;
-        pos = pos < 8 ? pos : 16 - pos;
-        TInt sx = bar.iTl.iX + (bar.Width() - seg) * pos / 8;
-        gc.DrawRect(TRect(sx, bar.iTl.iY, sx + seg, bar.iBr.iY));
-        }
     }
 
 void CRsDashboard::Render()
@@ -594,210 +710,79 @@ void CRsDashboard::Render()
         DrawWizard(gc, y);
         return;
         }
-    if (iRingTotal > 0)
-        DrawRing(gc, y);
+    DrawHeader(gc, y);
+
+    TInt n = iRows->Count();
+    TBool busy = iKind == ERsCardBusy;
+    TInt ih = ItemHeight();
+    TInt bottom = s.iHeight;
+    _LIT(KNone, "");
+    if (busy)
+        {
+        // Stop, pinned at the bottom with a line over it
+        TRect stop(0, bottom - ih, s.iWidth, bottom);
+        DrawRow(gc, stop, RsDraw::EGlyphStop, Red(), _L("Stop"), Red(), KNone, Muted(), KNone,
+                Muted(), iFocus == n + 2);
+        Hit(stop, n + 2);
+        bottom = stop.iTl.iY - 1;
+        DrawHairline(gc, bottom);
+        }
     else
         {
-        DrawCard(gc, y);
-        Hit(TRect(KMargin, 0, s.iWidth - KMargin, y), 0);
+        TRect all(0, y, s.iWidth, y + ih);
+        TBuf<32> sub;
+        if (n == 1)
+            sub.Copy(_L("1 folder"));
+        else
+            sub.Format(_L("%d folders"), n);
+        DrawRow(gc, all, RsDraw::EGlyphSync, Accent(), _L("Sync all now"), Accent(), sub,
+                Muted(), KNone, Muted(), iFocus == n + 2);
+        Hit(all, n + 2);
+        y = all.iBr.iY;
+        DrawHairline(gc, y);
+        y += 1;
         }
-    iCardBottom = y;
 
-    // bottom bar: Sync all now, or Stop while something runs
-    TInt n = iRows->Count();
-    TInt bh = iBold->HeightInPixels() + 3 * KPad;
-    TRect bar(KMargin, s.iHeight - bh - KMargin, s.iWidth - KMargin, s.iHeight - KMargin);
-    TBool busy = iKind == ERsCardBusy;
-    _LIT(KSyncAll, "Sync all now");
-    _LIT(KStop, "Stop");
-    DrawButton(gc, bar, busy ? KStop() : KSyncAll(), iFocus == n + 2, busy);
-    Hit(bar, n + 2);
-
-    // tiles: two columns, scroll by rows; "+ Add folder" is the last row
-    iGridTop = y + KPad;
-    iGridBottom = bar.iTl.iY - KPad;
-    TInt th = RowHeight();
-    TInt gap = KMargin;
-    iVisibleRows = (iGridBottom - iGridTop + gap) / (th + gap);
+    // "FOLDERS", then the rows, scrolled by whole rows
+    _LIT(KFolders, "FOLDERS");
+    TInt sH = iSmall->HeightInPixels();
+    y += iVPad;
+    Text(gc, iSmall, KFolders, iSide, y + iSmall->AscentInPixels(), 0, Muted());
+    y += sH + iVPad / 2;
+    iListTop = y;
+    iListBottom = bottom;
+    iVisibleRows = (iListBottom - iListTop) / (ih + 1);
     if (iVisibleRows < 1)
         iVisibleRows = 1;
     KeepVisible();
-    iRowsTop = iGridTop;
-    TInt tw = (s.iWidth - 3 * KMargin) / 2;
-    TInt ah = iBold->HeightInPixels() + 3 * KPad;
-    TInt tileRows = (n + 1) / 2;
-    TInt py = iGridTop;
-    for (TInt r = iTop; r <= tileRows; r++)
+    TInt items = n + 1;
+    TInt py = iListTop;
+    for (TInt k = iTop; k < items; k++)
         {
-        if (r < tileRows)
-            {
-            if (py + th > iGridBottom + 1)
-                break;
-            for (TInt c = 0; c < 2; c++)
-                {
-                TInt idx = r * 2 + c;
-                if (idx >= n)
-                    break;
-                TRect t(KMargin + c * (tw + KMargin), py, KMargin + c * (tw + KMargin) + tw,
-                        py + th);
-                DrawTile(gc, t, (*iRows)[idx], iFocus == idx + 1);
-                Hit(t, idx + 1);
-                }
-            py += th + gap;
-            }
+        if (py + ih > iListBottom)
+            break;
+        TRect r(0, py, s.iWidth, py + ih);
+        if (k < n)
+            DrawFolder(gc, r, (*iRows)[k], iFocus == k + 1);
         else
             {
-            if (py + ah > iGridBottom + 1)
-                break;
-            TRect t(KMargin, py, s.iWidth - KMargin, py + ah);
-            gc.SetPenStyle(CGraphicsContext::ESolidPen);
-            gc.SetPenColor(iFocus == n + 1 ? Accent() : Border());
-            gc.SetPenSize(TSize(2, 2));
-            gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-            gc.SetBrushColor(iFocus == n + 1 ? Selected() : Bg());
-            gc.DrawRoundRect(t, TSize(6, 6));
-            gc.SetPenSize(TSize(1, 1));
-            gc.SetPenStyle(CGraphicsContext::ENullPen);
-            _LIT(KAdd, "+ Add folder");
-            TInt aw = iBold->TextWidthInPixels(KAdd);
-            Text(gc, iBold, KAdd, t.iTl.iX + (t.Width() - aw) / 2,
-                 t.iTl.iY + (ah - iBold->HeightInPixels()) / 2 + iBold->AscentInPixels(), 0,
-                 iFocus == n + 1 ? Accent() : Muted());
-            Hit(t, n + 1);
+            _LIT(KAdd, "Add folder");
+            _LIT(KAddSub, "Pick a folder on this phone");
+            DrawRow(gc, r, RsDraw::EGlyphPlus, Accent(), KAdd, Ink(), KAddSub, Muted(), KNone,
+                    Muted(), iFocus == n + 1);
             }
+        Hit(r, k + 1);
+        py = r.iBr.iY;
+        if (k < items - 1)
+            DrawHairline(gc, py);
+        py += 1;
         }
-    }
-
-void CRsDashboard::DrawCard(CFbsBitGc& gc, TInt& aBottom)
-    {
-    TSize s = Size();
-    TInt w = s.iWidth - 2 * KMargin;
-    TInt tH = iBig->HeightInPixels();
-    TInt sH = iSmall->HeightInPixels();
-    TInt h = KPad + tH + 4 + sH;
-    if (iProgress != -1)
-        h += KPad + 6;
-    if (iLine3.Length())
-        h += 4 + sH;
-    h += KPad + 2;
-    TRect card(KMargin, KMargin, KMargin + w, KMargin + h);
-    TBool focused = iFocus == 0 && !iWizard;
-    TRgb accent = KindColor(iKind);
-
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    // a one-pixel shadow is all the depth this needs
-    gc.SetBrushColor(Shadow());
-    TRect sh(card);
-    sh.Move(0, 2);
-    gc.DrawRoundRect(sh, TSize(6, 6));
-    gc.SetBrushColor(Card());
-    if (focused)
+    // more above or below: a thin thumb at the right edge
+    if (items > iVisibleRows)
         {
-        gc.SetPenStyle(CGraphicsContext::ESolidPen);
-        gc.SetPenSize(TSize(2, 2));
-        gc.SetPenColor(accent);
+        TInt area = iListBottom - iListTop;
+        TInt th = Max(16, area * iVisibleRows / items);
+        TInt ty = iListTop + (area - th) * iTop / Max(1, items - iVisibleRows);
+        RsDraw::FillRound(gc, TRect(s.iWidth - 5, ty, s.iWidth - 2, ty + th), 1, Border(), Bg());
         }
-    gc.DrawRoundRect(card, TSize(6, 6));
-    gc.SetPenSize(TSize(1, 1));
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    gc.SetBrushColor(accent);
-    gc.DrawRect(TRect(card.iTl.iX + 3, card.iTl.iY + KPad, card.iTl.iX + 7,
-                      card.iBr.iY - KPad));
-
-    TInt x = card.iTl.iX + 7 + KPad;
-    TInt tw = card.iBr.iX - KPad - x;
-    TInt y = card.iTl.iY + KPad;
-    Text(gc, iBig, iTitle, x, y + iBig->AscentInPixels(), tw, Ink());
-    y += tH + 4;
-    Text(gc, iSmall, iLine2, x, y + iSmall->AscentInPixels(), tw, Muted());
-    y += sH;
-    if (iProgress != -1)
-        {
-        y += KPad;
-        TRect bar(x, y, card.iBr.iX - KPad, y + 6);
-        gc.SetPenStyle(CGraphicsContext::ENullPen);
-        gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-        gc.SetBrushColor(Track());
-        gc.DrawRoundRect(bar, TSize(3, 3));
-        gc.SetBrushColor(accent);
-        TInt bw = bar.Width();
-        if (iProgress >= 0)
-            {
-            TInt fw = bw * (iProgress > 1000 ? 1000 : iProgress) / 1000;
-            if (fw > 0)
-                {
-                if (fw < 6)
-                    fw = 6;
-                gc.DrawRoundRect(TRect(bar.iTl.iX, bar.iTl.iY, bar.iTl.iX + fw, bar.iBr.iY),
-                                 TSize(3, 3));
-                }
-            }
-        else
-            {
-            // size not known yet: a short segment sweeps across
-            TInt seg = bw / 4;
-            TInt span = bw - seg;
-            TInt phase = iTicks % 16;
-            TInt pos = phase < 8 ? phase : 16 - phase;
-            TInt sx = bar.iTl.iX + span * pos / 8;
-            gc.DrawRoundRect(TRect(sx, bar.iTl.iY, sx + seg, bar.iBr.iY), TSize(3, 3));
-            }
-        y += 6;
-        }
-    if (iLine3.Length())
-        {
-        y += 4;
-        Text(gc, iSmall, iLine3, x, y + iSmall->AscentInPixels(), tw, Ink());
-        }
-    aBottom = card.iBr.iY + 2;
-    }
-
-void CRsDashboard::DrawIcon(CFbsBitGc& gc, const TPoint& aAt, TInt aMode, TInt aState)
-    {
-    TRect box(aAt, TSize(KIcon, KIcon));
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
-    gc.SetBrushStyle(CGraphicsContext::ESolidBrush);
-    gc.SetBrushColor(ModeColor(aMode));
-    gc.DrawRoundRect(box, TSize(5, 5));
-    gc.SetPenStyle(CGraphicsContext::ESolidPen);
-    gc.SetPenSize(TSize(2, 2));
-    gc.SetPenColor(White());
-    TInt cx = box.iTl.iX + KIcon / 2;
-    TInt cy = box.iTl.iY + KIcon / 2;
-    if (aMode == RS_SENDONLY || aMode == RS_RECEIVEONLY)
-        {
-        // up = phone to computer, down = computer to phone
-        TInt d = aMode == RS_SENDONLY ? -1 : 1;
-        gc.DrawLine(TPoint(cx, cy - 6 * d), TPoint(cx, cy + 6 * d));
-        gc.DrawLine(TPoint(cx, cy + 6 * d), TPoint(cx - 4, cy + 2 * d));
-        gc.DrawLine(TPoint(cx, cy + 6 * d), TPoint(cx + 4, cy + 2 * d));
-        }
-    else
-        {
-        gc.DrawLine(TPoint(cx - 6, cy - 3), TPoint(cx + 6, cy - 3));
-        gc.DrawLine(TPoint(cx + 6, cy - 3), TPoint(cx + 3, cy - 6));
-        gc.DrawLine(TPoint(cx - 6, cy + 3), TPoint(cx + 6, cy + 3));
-        gc.DrawLine(TPoint(cx - 6, cy + 3), TPoint(cx - 3, cy + 6));
-        }
-    gc.SetPenSize(TSize(1, 1));
-    TRgb dot;
-    TBool show = ETrue;
-    switch (aState)
-        {
-        case ERsResOk: dot = Green(); break;
-        case ERsResWarn: dot = Amber(); break;
-        case ERsResFail: dot = Red(); break;
-        case ERsResStopped: dot = Grey(); break;
-        case -1: dot = Accent(); break;
-        default: show = EFalse; break;
-        }
-    if (show)
-        {
-        TRect d(box.iBr.iX - 7, box.iBr.iY - 7, box.iBr.iX + 2, box.iBr.iY + 2);
-        gc.SetPenColor(White());
-        gc.SetBrushColor(dot);
-        gc.DrawEllipse(d);
-        }
-    gc.SetPenStyle(CGraphicsContext::ENullPen);
     }

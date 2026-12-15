@@ -13,11 +13,55 @@ as a check. Keypad and softkeys on N79/N82, touch on the 808. It can be
 installed next to the Python RetroSync: different UID, different exe and
 resource names, its own sync history.
 
-**Nokia 808: UNTESTED on hardware.** It compiles and links, and the engine
-is tested on the PC, but no 808 has run it. In particular the progress ring's
-arc direction (it is drawn with `DrawPie`, whose direction was worked out
-from the documentation) has not been seen on a real screen and may run the
-wrong way. The Python app (`../pys60/`) has no 808 work.
+**Nokia 808: not verified on hardware.** 1.1.0 has been copied to a real 808
+but not yet run there; it compiles and links for FP1 and FP2, and the engine
+is tested on the PC. The 1.1.0 phone log from an earlier build on the 808
+showed the hotspot problem that 1.1.0 fixes. The Python app (`../pys60/`) has
+no 808 work.
+
+**1.1.0 new look, clean list (not tried on a phone yet):** the 1.0 colours
+(`symbian/inc/rstheme.h`): black ground, cyan for the main action, amber only
+for warnings, green / red for results. The main screen is one list, edge to
+edge, with hairlines between rows: a header with the computer's name and
+"Ready · its address" after a dot in the status colour, a cyan "Sync all now"
+row, then "FOLDERS" and one row per folder: the direction icon in its colour
+(cyan two-way, green backup, violet to phone), the name, "Two-way · 12 sent ·
+14:02" under it and the state word (Done, Check, Failed) at the right. "Add
+folder" is the last row. The selected row is lit with a cyan bar on its left.
+While a sync runs, the header shows "Folder 2 of 3 · 45%", the file and its
+bar, and Stop sits at the bottom. Up / Down move through the list.
+
+**Smooth edges on the 808:** the app now passes the touch-compatible flag
+(`0x00800000`, see `symbian-dev-kit/docs/BELLE-FULLSCREEN.md`), so Belle gives
+it the real 360x640 screen instead of scaling a smaller one up. Round corners,
+dots, bars, switches and icons are drawn by `symbian/src/rsdraw.cpp`, which
+mixes the edge pixels with the colour under them, instead of DrawRoundRect /
+DrawEllipse / thick DrawLine, which have stair-stepped edges.
+
+**1.1.0 any network (not tried on a phone yet):**
+- When the saved address does not answer (the Android phone got a new
+  address, you are on another Wi-Fi, or on the Android phone's own hotspot),
+  the sync looks for the server on this network: broadcast, this network's
+  own broadcast address, the gateway (the Android phone, on its hotspot) and
+  the saved address, then logs in with the pairing key, so only your own
+  server counts. It saves the new address, and the next sync goes straight
+  there. The screen says "Looking for <server> on this network...".
+- A connection that drops part way is picked up again on a fresh connection
+  in the same sync (twice at most); files already sent are not sent again.
+- Every Wi-Fi access point that worked is remembered (six, the last used
+  first). A sync joins one the phone is already connected to, then tries the
+  others without asking, and only then shows the access point list. A Wi-Fi
+  the phone joined in its own settings counts too, even one this app has not
+  used yet (the Android phone's hotspot); mobile data never does. A sync
+  started by the timer never shows the list. "Forget saved Wi-Fi networks"
+  clears them.
+- When the saved address is not on the network the phone is on now (saved
+  192.168.1.x, now on a hotspot's 10.x), the sync looks for the server at once
+  instead of waiting for the old address to time out. The 808 often reports
+  no netmask; when its gateway is in the same /24, the app takes a /24.
+- PC tests: `native-app/tests/test_network.py` (moved server, hotspot
+  gateway, saved address on another network, wrong key, nothing found,
+  dropped connection, saved Wi-Fi list).
 
 **1.0.7 touch UI (not seen on a phone):** dark theme, drawn by hand.
 - Home: status card, or a progress ring ("folder N of M", or percent for one
@@ -90,24 +134,25 @@ build.sh       builds both SDKs, the icon and the signed SIS
 
 ## The app
 
-- **Main screen** (1.0.7; drawn by hand into an off-screen bitmap, so a key
-  press or tap is one quick repaint): a status card at the top, then the
-  folders as two-column tiles, then "+ Add folder", with a Sync all now / Stop
-  button along the bottom.
+- **Main screen** (drawn by hand into an off-screen bitmap, so a key press or
+  tap is one quick repaint; 1.1 clean list, see above): a header with the
+  computer and its status, "Sync all now", then one row per folder and "Add
+  folder"; while syncing, Stop at the bottom.
   - The card shows the state. While syncing it becomes a progress ring ("folder
     N of M", or percent for one folder) with the folder, the file being sent or
     received, bytes done of total, speed and time left. Afterwards it shows the
     result (green up to date / synced, amber some files failed or stopped, red
     failed).
-  - Each folder tile shows the direction (blue two-way, teal phone to
-    computer, violet computer to phone), a state stripe and the last sync time
-    and result. **OK on a tile opens that folder's page** (direction, fields,
-    Sync this folder, Remove).
-  - **OK on the card** (or on the bottom button) syncs all folders. While the
+  - Each folder row shows the direction (cyan two-way, green phone to
+    computer, violet computer to phone), the last sync time and result, and
+    the state word. **OK on a folder row opens that folder's page** (direction,
+    fields, Sync this folder, Remove).
+  - **OK on the header** (or on Sync all now) syncs all folders. While the
     app is not paired, OK on the card starts Scan QR to pair; with no folders
     yet it offers Add common folders.
-  - Keys: the arrow keys move the highlight between the card, the tiles, "+ Add
-    folder" and the bottom button; OK acts on the highlighted one. Softkeys:
+  - Keys: Up / Down move the highlight through the header, Sync all now, the
+    folders and "Add folder" (Stop while syncing); OK acts on the highlighted
+    one. Softkeys:
     Options / Exit; while syncing Options / **Stop**.
   - Touch: see the 1.0.7 notes above.
 - **Options**: Scan QR to pair, Sync all now, Sync this folder, Stop

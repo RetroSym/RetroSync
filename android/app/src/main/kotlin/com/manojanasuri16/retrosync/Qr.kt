@@ -94,11 +94,14 @@ fun MaxBrightness() {
 @Composable
 fun PairingQr(st: UiState, onStart: () -> Unit, key: String = remember { Core.store.pairingKey() }) {
     val name = Core.store.serverName
-    val payload = if (st.serving && st.ip.isNotEmpty()) PairingCodec.encode(st.ip, st.port, key, QrLayout.shortName(PairingCodec.sanitizeName(name))) else null
+    // which of this phone's addresses goes in the code: the best one, or the one picked below
+    var pick by remember { mutableStateOf("") }
+    val ip = st.addrs.firstOrNull { it.ip == pick }?.ip ?: st.ip
+    val payload = if (st.serving && ip.isNotEmpty()) PairingCodec.encode(ip, st.port, key, QrLayout.shortName(PairingCodec.sanitizeName(name))) else null
     if (payload == null) {
         val why = when {
             !st.running -> "The server is not running, so there is no address to put in a QR code."
-            st.ip.isEmpty() || !st.serving -> "No Wi-Fi address yet. Connect to Wi-Fi (${st.pausedReason ?: "waiting for the server"}) and the QR code appears here."
+            st.ip.isEmpty() || !st.serving -> "No local address yet. Join a Wi-Fi or turn on this phone's hotspot (${st.pausedReason ?: "waiting for the server"}) and the QR code appears here."
             else -> "This address cannot be put in a QR code."
         }
         Text(why, style = MaterialTheme.typography.bodyMedium)
@@ -133,11 +136,31 @@ fun PairingQr(st: UiState, onStart: () -> Unit, key: String = remember { Core.st
             Text("Match Nokia camera (high contrast, larger code)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp))
             Switch(match, { match = it; Core.store.matchNokia = it })
         }
-        Text("${st.ip}:${st.port}", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
-        Text(key, style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
-        Text("On the Nokia: RetroSync > Scan QR", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
-        Text("Hold the Nokia 15-25 cm away, keep the code filling the camera view, and keep still. If the Nokia cannot focus, step back a bit.",
+        if (st.addrs.size > 1) {
+            Text("Put this address in the code", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                st.addrs.forEach { a ->
+                    val on = a.ip == ip
+                    Pill(a.kind.label, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface) { pick = a.ip }
+                }
+            }
+        }
+        Text("$ip:${st.port}", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center)
+        Text(key, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("On the Nokia, open RetroSync and choose Scan QR.",
+                "Hold it 15 to 25 cm away with the code filling the camera view, and keep still.",
+                "If it can't focus, step back a little or tap Fill screen.").forEachIndexed { i, t ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(22.dp))
+                    Text(t, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (st.addrs.size > 1) Text("The Nokia also finds this phone on its other addresses by itself.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
     if (big) BigQr(payload, ecc) { big = false }

@@ -4,6 +4,8 @@
 #include <utf.h>
 #include <e32math.h>
 #include <commdbconnpref.h>
+#include <es_enum.h>
+#include "rs_engine.h"
 
 static const TInt KSlice = 250000;          // 0.25 s between stop-flag checks
 
@@ -172,7 +174,7 @@ public:
 // platform
 
 CRsSymbianPlatform::CRsSymbianPlatform(volatile TInt* aCancel)
-    : iIap(0), iFsOpen(EFalse), iTimerOpen(EFalse), iSsOpen(EFalse), iConnOpen(EFalse),
+    : iIapCount(0), iIapUsed(0), iNoPrompt(EFalse), iNetFailed(KErrNone), iFsOpen(EFalse), iTimerOpen(EFalse), iSsOpen(EFalse), iConnOpen(EFalse),
       iCancel(aCancel), iLogOpen(EFalse), iLogTried(EFalse)
     {
     }
@@ -443,10 +445,70 @@ void CRsSymbianPlatform::CloseNet()
         }
     }
 
+void CRsSymbianPlatform::ResetNet()
+    {
+    // the Wi-Fi dropped or changed: the next Connect() starts afresh
+    CloseNet();
+    iNetFailed = KErrNone;
+    iNetErr.Clear();
+    }
+
+bool CRsSymbianPlatform::NetUp()
+    {
+    return iConnOpen != EFalse;
+    }
+
+void CRsSymbianPlatform::SetIaps(const TUint32* aIaps, TInt aCount)
+    {
+    iIapCount = 0;
+    for (TInt i = 0; i < aCount && iIapCount < KRsMaxIaps; i++)
+        {
+        if (aIaps[i])
+            iIaps[iIapCount++] = aIaps[i];
+        }
+    }
+
+TBool CRsSymbianPlatform::KnownIap(TUint32 aId) const
+    {
+    for (TInt i = 0; i < iIapCount; i++)
+        {
+        if (iIaps[i] == aId)
+            return ETrue;
+        }
+    return EFalse;
+    }
+
+TBool CRsSymbianPlatform::OnWlan()
+    {
+    // the access point's service table: LANService is WLAN (and Ethernet),
+    // OutgoingGPRS is mobile data. When it cannot be read, take it.
+    TBuf<64> type;
+    _LIT(KType, "IAP\\IAPServiceType");
+    if (iConn.GetDesSetting(KType, type) != KErrNone)
+        return ETrue;
+    _LIT(KLan, "LANService");
+    return type.CompareF(KLan) == 0;
+    }
+
+TInt CRsSymbianPlatform::ReopenConn()
+    {
+    iConn.Close();
+    TInt r = iConn.Open(iSs);
+    iConnOpen = r == KErrNone;
+    return r;
+    }
+
 TInt CRsSymbianPlatform::EnsureNet(RsStr& aErr)
     {
     if (iConnOpen)
         return KErrNone;
+    if (iNetFailed != KErrNone)
+        {
+        // no Wi-Fi this time (none in range, or the person said no): the
+        // other folders of this sync do not ask again
+        aErr = iNetErr;
+        return iNetFailed;
+        }
     TInt r;
     if (!iSsOpen)
         {
@@ -466,31 +528,91 @@ TInt CRsSymbianPlatform::EnsureNet(RsStr& aErr)
         }
     iConnOpen = ETrue;
     r = KErrNotFound;
-    if (iIap)
+    RsStr how;
+    // 1. a connection the phone has up already: first a Wi-Fi this app used
+    //    before, then any other Wi-Fi (the 808 joined the Android phone's
+    //    hotspot, or a new network, in its own Wi-Fi settings). Starting a
+    //    saved access point instead would drop the Wi-Fi the person just
+    //    chose for an old one that is not in range. Mobile data never
+    //    counts: the Android phone is never reachable over it.
+    TUint count = 0;
+    if (iConn.EnumerateConnections(count) == KErrNone)
         {
-        // the access point picked last time, without asking again
+        for (TInt pass = 0; pass < 2 && r != KErrNone; pass++)
+            {
+            for (TUint i = 1; i <= count && r != KErrNone; i++)
+                {
+                TConnectionInfoBuf info;
+                if (iConn.GetConnectionInfo(i, info) != KErrNone)
+                    continue;
+                if ((pass == 0) != (KnownIap(info().iIapId) != EFalse))
+                    continue;
+                r = iConn.Attach(info, RConnection::EAttachTypeNormal);
+                if (r == KErrNone && !OnWlan())
+                    {
+                    RsStr m("access point ");
+                    m.AddInt(info().iIapId).Add(" is up but is not Wi-Fi, not used");
+                    Log(m.c());
+                    r = KErrNotFound;
+                    }
+                if (r == KErrNone)
+                    {
+                    how = pass == 0 ? "joined the running connection, access point "
+                                    : "joined the phone's current Wi-Fi, access point ";
+                    how.AddInt(info().iIapId);
+                    }
+                else if (ReopenConn() != KErrNone)
+                    {
+                    aErr = "no network service";
+                    return KErrGeneral;
+                    }
+                else
+                    {
+                    // a fresh handle has no list yet: take it again
+                    r = KErrNotFound;
+                    if (iConn.EnumerateConnections(count) != KErrNone)
+                        count = 0;
+                    }
+                }
+            }
+        }
+    // 2. every access point that worked before, the last used first, without
+    //    asking (home Wi-Fi, the Android phone's hotspot, the office ...)
+    for (TInt i = 0; i < iIapCount && r != KErrNone; i++)
+        {
+        if (iCancel && *iCancel)
+            break;
         TCommDbConnPref pref;
-        pref.SetIapId(iIap);
+        pref.SetIapId(iIaps[i]);
         pref.SetDialogPreference(ECommDbDialogPrefDoNotPrompt);
         r = iConn.Start(pref);
-        if (r != KErrNone)
+        if (r == KErrNone)
             {
-            iConn.Close();
-            r = iConn.Open(iSs);
-            if (r != KErrNone)
+            how = "started access point ";
+            how.AddInt(iIaps[i]);
+            }
+        else
+            {
+            RsStr m("access point ");
+            m.AddInt(iIaps[i]).Add(" not available (").AddInt(r).Add(")");
+            Log(m.c());
+            if (ReopenConn() != KErrNone)
                 {
-                iConnOpen = EFalse;
                 aErr = "no network service";
-                return r;
+                return KErrGeneral;
                 }
             r = KErrNotFound;
             }
         }
-    if (r != KErrNone)
+    // 3. ask: a new Wi-Fi, or a hotspot this app has not used yet. A sync
+    //    started by the timer does not ask (nobody may be looking).
+    if (r != KErrNone && !iNoPrompt && !(iCancel && *iCancel))
         {
         TCommDbConnPref pref;
         pref.SetDialogPreference(ECommDbDialogPrefPrompt);
         r = iConn.Start(pref);
+        if (r == KErrNone)
+            how = "access point chosen";
         }
     if (r != KErrNone)
         {
@@ -498,22 +620,118 @@ TInt CRsSymbianPlatform::EnsureNet(RsStr& aErr)
         iConnOpen = EFalse;
         if (r == KErrCancel)
             aErr = "no access point chosen";
+        else if (iNoPrompt)
+            aErr = "none of the saved Wi-Fi networks is in range";
         else
             {
             aErr = "no Wi-Fi connection, error ";
             aErr.AddInt(r);
             }
+        iNetFailed = r;
+        iNetErr = aErr;
         return r;
         }
     TUint32 id = 0;
     _LIT(KIapId, "IAP\\Id");
     if (iConn.GetIntSetting(KIapId, id) == KErrNone && id)
-        iIap = id;
+        iIapUsed = id;
+    how.Add(" (IAP ").AddInt(iIapUsed).AddC(')');
+    Log(how.c());
     return KErrNone;
+    }
+
+int CRsSymbianPlatform::LocalNet(RsStr& addr, RsStr& mask, RsStr& gateway)
+    {
+    addr.Clear();
+    mask.Clear();
+    gateway.Clear();
+    RsStr err;
+    if (EnsureNet(err) != KErrNone)
+        return -1;
+    RSocket s;
+    if (s.Open(iSs, KAfInet, KSockDatagram, KProtocolInetUdp, iConn) != KErrNone)
+        return -1;
+    TInt best = -1;
+    if (s.SetOpt(KSoInetEnumInterfaces, KSolInetIfCtrl) == KErrNone)
+        {
+        TPckgBuf<TSoInetInterfaceInfo> info;
+        while (s.GetOpt(KSoInetNextInterface, KSolInetIfCtrl, info) == KErrNone)
+            {
+            if (info().iState != EIfUp)
+                continue;
+            TInetAddr a = info().iAddress;
+            if (a.IsV4Mapped())
+                a.ConvertToV4();
+            if (a.Family() != KAfInet)
+                continue;
+            TUint32 v = a.Address();
+            if (!v || (v >> 24) == 127)
+                continue;
+            TInetAddr m = info().iNetMask;
+            if (m.IsV4Mapped())
+                m.ConvertToV4();
+            TInetAddr g = info().iDefGate;
+            if (g.IsV4Mapped())
+                g.ConvertToV4();
+            TUint32 gv = g.Family() == KAfInet ? g.Address() : 0;
+            // a private address with a gateway is the Wi-Fi (or hotspot) one
+            TBool priv = (v >> 24) == 10 || (v >> 20) == 0xAC1 || (v >> 16) == 0xC0A8;
+            TInt score = (gv ? 2 : 0) + (priv ? 1 : 0);
+            if (score <= best)
+                continue;
+            best = score;
+            rs_ipv4_format(v, addr);
+            if (m.Family() == KAfInet && m.Address())
+                rs_ipv4_format(m.Address(), mask);
+            else
+                mask.Clear();
+            if (gv)
+                rs_ipv4_format(gv, gateway);
+            else
+                gateway.Clear();
+            }
+        }
+    s.Close();
+    if (best >= 0 && mask.Empty() && !gateway.Empty())
+        {
+        // the 808 often reports no netmask ("mask ?" in the log). Home
+        // routers and Android hotspots hand out a /24, so when the gateway
+        // is in the same /24 as this phone, take that: the network's own
+        // broadcast address and the "saved address is on another network"
+        // check then work too
+        unsigned a = 0, g = 0;
+        if (rs_ipv4_parse(addr.c(), a) && rs_ipv4_parse(gateway.c(), g) &&
+            (a & 0xFFFFFF00u) == (g & 0xFFFFFF00u))
+            mask = "255.255.255.0";
+        }
+    return best >= 0 ? 0 : -1;
     }
 
 RsSocket* CRsSymbianPlatform::Connect(const char* host, int port, int timeoutSec, RsStr& err)
     {
+    // twice at most: when the first try fails because the network itself
+    // went away (Wi-Fi dropped, switched to another one), once more on a
+    // fresh connection
+    for (TInt attempt = 0; ; attempt++)
+        {
+        TInt why = KErrNone;
+        RsSocket* s = ConnectOnce(host, port, timeoutSec, err, why);
+        if (s || attempt > 0 || (iCancel && *iCancel))
+            return s;
+        if (why == KErrNone || why == KErrTimedOut || why == KErrCouldNotConnect ||
+            why == KErrCancel || iNetFailed != KErrNone)
+            return s;
+        RsStr m("connect failed with ");
+        m.AddInt(why).Add(", trying again on a new connection");
+        Log(m.c());
+        CloseNet();
+        }
+    }
+
+RsSocket* CRsSymbianPlatform::ConnectOnce(const char* host, int port, int timeoutSec, RsStr& err,
+                                          TInt& aWhy)
+    {
+    aWhy = KErrNone;
     if (EnsureNet(err) != KErrNone)
         return 0;
     TBuf<128> h;
@@ -522,9 +740,11 @@ RsSocket* CRsSymbianPlatform::Connect(const char* host, int port, int timeoutSec
     if (addr.Input(h) != KErrNone)
         {
         RHostResolver res;
-        if (res.Open(iSs, KAfInet, KProtocolInetUdp, iConn) != KErrNone)
+        TInt ro = res.Open(iSs, KAfInet, KProtocolInetUdp, iConn);
+        if (ro != KErrNone)
             {
             err = "no name service";
+            aWhy = ro;
             return 0;
             }
         TNameEntry ne;
@@ -551,10 +771,12 @@ RsSocket* CRsSymbianPlatform::Connect(const char* host, int port, int timeoutSec
         err = "out of memory";
         return 0;
         }
-    if (s->iSock.Open(iSs, KAfInet, KSockStream, KProtocolInetTcp, iConn) != KErrNone)
+    TInt ro = s->iSock.Open(iSs, KAfInet, KSockStream, KProtocolInetTcp, iConn);
+    if (ro != KErrNone)
         {
         delete s;
         err = "no socket";
+        aWhy = ro;
         return 0;
         }
     s->iOpen = ETrue;
@@ -569,10 +791,11 @@ RsSocket* CRsSymbianPlatform::Connect(const char* host, int port, int timeoutSec
     if (r != KErrNone)
         {
         delete s;
+        aWhy = r;
         if (r == KErrTimedOut)
             err = (iCancel && *iCancel) ? "stopped" : "no answer";
         else if (r == KErrCouldNotConnect)
-            err = "refused, is retrosyncd running?";
+            err = "refused, is RetroSync serving?";
         else
             {
             err = "error ";
