@@ -9,7 +9,7 @@ It is the same idea as [Syncthing](https://syncthing.org): a folder on two machi
 | **Phones** | Native app: Nokia N79, N82 (S60 3rd FP2/FP1) and Nokia 808 PureView (Belle, touch; **untested on a real 808**). Python app: S60 3rd Edition FP1 and FP2 (N79, N82, N95, E71, E63, 6120, 6220 …), no 808 work |
 | **Computer** | Linux, macOS or Windows with Python 3 (`retrosyncd.py`, one file, no dependencies) |
 | **Network** | Both on the same Wi-Fi. Server: TCP 8388, discovery: UDP 8389 |
-| **Install** | Phone: the native `RetroSync-<version>.sis`, or the Python app `RetroSync-Python-<version>.sis` (needs Python for S60 1.4.5, [install it first](https://manojanasuri16.github.io/RetroArchive/sdks/pys60-runtime/)). Computer: copy one file |
+| **Install** | Phone: the native `RetroSync-<version>.sis`, or the Python app `RetroSync-Python-<version>.sis` (needs Python for S60 1.4.5, [install it first](https://retrosym.github.io/RetroArchive/sdks/pys60-runtime/)). Computer: copy one file |
 | **Cost** | Nothing. No account, no cloud, no subscription |
 
 ![How it fits together](docs/diagram.svg)
@@ -74,7 +74,7 @@ Written down because these matter more than the feature list:
 
 RetroSync is a normal Python for S60 app, signed with its own certificate. It asks for only the permissions a self-signed app may have (NetworkServices, LocalServices, ReadUserData, WriteUserData, UserEnvironment), so **it installs on a stock, unhacked phone**.
 
-**Requirements (Python app): Python for S60 1.4.5. Install it first:** [PythonForS60_1_4_5_3rdEd.sis](https://github.com/manojanasuri16/RetroArchive-files/releases/download/pys60-1.4.5-runtime/PythonForS60_1_4_5_3rdEd.sis) ([details](https://manojanasuri16.github.io/RetroArchive/sdks/pys60-runtime/)). From 1.0.5 the Python app no longer bundles it.
+**Requirements (Python app): Python for S60 1.4.5. Install it first:** [PythonForS60_1_4_5_3rdEd.sis](https://github.com/manojanasuri16/RetroArchive-files/releases/download/pys60-1.4.5-runtime/PythonForS60_1_4_5_3rdEd.sis) ([details](https://retrosym.github.io/RetroArchive/sdks/pys60-runtime/)). From 1.0.5 the Python app no longer bundles it.
 
 **Upgrading from 1.0.3/1.0.4** (which embedded Python): if the installer refuses the new package (error -30478 / "Update error"), uninstall RetroSync first, keep or reinstall Python for S60 1.4.5, then install it.
 
@@ -266,7 +266,7 @@ tools/setup.sh          downloads the packaging tools
 
 ## Reusable parts
 
-The portable C++ sync engine with the QR scanner (quirc), the Kotlin server engine, the RS/1 protocol spec and the test suites are published on their own as [rs1-sync-engine](https://github.com/RetroSym/rs1-sync-engine) (MIT). RetroSync is also listed on [RetroArchive](https://manojanasuri16.github.io/RetroArchive/apps/retrosync/).
+The portable C++ sync engine with the QR scanner (quirc), the Kotlin server engine, the RS/1 protocol spec and the test suites are published on their own as [rs1-sync-engine](https://github.com/RetroSym/rs1-sync-engine) (MIT). RetroSync is also listed on [RetroArchive](https://retrosym.github.io/RetroArchive/apps/retrosync/).
 
 ## Credits
 
