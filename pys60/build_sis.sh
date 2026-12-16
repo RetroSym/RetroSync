@@ -79,7 +79,7 @@ grep "rscfix" build/py2sis.log || true
 
 # THE package: dist/RetroSync.sis = the app only. The Python for S60 1.4.5
 # runtime is NOT bundled (from 1.0.5): install it first from
-# https://manojanasuri16.github.io/RetroArchive/sdks/pys60-runtime/
+# https://retrosym.github.io/RetroArchive/sdks/pys60-runtime/
 # py2sis declares a dependency on it (0x2000b1a0), so the installer warns if
 # it is missing.
 mv dist/RetroSync-app-only.sis dist/RetroSync.sis
