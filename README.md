@@ -276,3 +276,7 @@ The portable C++ sync engine with the QR scanner (quirc), the Kotlin server engi
 - RetroSend and RetroTorch, whose S60 packaging and logging habits this app shares.
 
 MIT licence, see [LICENSE](LICENSE).
+
+## Credit
+
+If you build on this, a link back to this repository is appreciated.
