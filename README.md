@@ -78,7 +78,7 @@ RetroSync is a normal Python for S60 app, signed with its own certificate. It as
 
 **Upgrading from 1.0.3/1.0.4** (which embedded Python): if the installer refuses the new package (error -30478 / "Update error"), uninstall RetroSync first, keep or reinstall Python for S60 1.4.5, then install it.
 
-Download from the **[latest release](https://github.com/manojanasuri16/RetroSync/releases/latest)**:
+Download from the **[latest release](https://github.com/RetroSym/RetroSync/releases/latest)**:
 
 - **`RetroSync-Python-<version>.sis`** — the Python app (app only). Install it after [Python for S60 1.4.5](https://github.com/manojanasuri16/RetroArchive-files/releases/download/pys60-1.4.5-runtime/PythonForS60_1_4_5_3rdEd.sis).
 - `retrosync.py` + `rssync.py` — the same app as scripts, for the Python Script Shell.
@@ -104,7 +104,7 @@ RetroSync on the computer is one Python 3 file with no dependencies.
 
 ```sh
 mkdir ~/retrosync && cd ~/retrosync
-curl -fsSLO https://raw.githubusercontent.com/manojanasuri16/RetroSync/main/pc/retrosyncd.py
+curl -fsSLO https://raw.githubusercontent.com/RetroSym/RetroSync/main/pc/retrosyncd.py
 
 python3 retrosyncd.py init          # writes retrosyncd.conf
 python3 retrosyncd.py key           # prints a key for the phone
@@ -266,7 +266,7 @@ tools/setup.sh          downloads the packaging tools
 
 ## Reusable parts
 
-The portable C++ sync engine with the QR scanner (quirc), the Kotlin server engine, the RS/1 protocol spec and the test suites are published on their own as [rs1-sync-engine](https://github.com/manojanasuri16/rs1-sync-engine) (MIT). RetroSync is also listed on [RetroArchive](https://manojanasuri16.github.io/RetroArchive/apps/retrosync/).
+The portable C++ sync engine with the QR scanner (quirc), the Kotlin server engine, the RS/1 protocol spec and the test suites are published on their own as [rs1-sync-engine](https://github.com/RetroSym/rs1-sync-engine) (MIT). RetroSync is also listed on [RetroArchive](https://manojanasuri16.github.io/RetroArchive/apps/retrosync/).
 
 ## Credits
 
